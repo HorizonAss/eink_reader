@@ -73,6 +73,7 @@ Pages 版是纯静态页面，没有 `/api/books`，所以不会显示“电脑�
 3. 把 Project URL 和 anon public key 填进 `src/65-supabase-config.js`。
 4. 运行 `node build.mjs`，提交并让 Pages 重新构建。
 5. 页面左上角“登录”后，新导入的书会同时上传到 Storage，阅读进度会自动同步。
+   启用 Supabase 之前已经保存在浏览器里的旧书不会自动上传，需要重新导入一次。
 
 更简短的维护步骤见 [MAINTENANCE.md](MAINTENANCE.md)。
 

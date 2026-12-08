@@ -49,6 +49,6 @@ node build.mjs
 
 ## 当前 Supabase 配置
 
-- URL：`________________`
-- anon key：`________________`
-- 账号：`________________`（密码不写在这里）
+- URL：`https://dtvjqvhdcyqmkuunjnjo.supabase.co`
+- anon key：见 `src/65-supabase-config.js`
+- 账号：在 `Authentication → Users` 创建（邮箱 + 密码，建议 Auto Confirm）

@@ -1567,3 +1567,13 @@ body.dragging .drop-hint {
     margin: 8px 0 0;
   }
 }
+
+.auth-form input::placeholder {
+  color: #000000;
+  opacity: 1;
+}
+
+.auth-form input::-webkit-input-placeholder {
+  color: #000000;
+  opacity: 1;
+}

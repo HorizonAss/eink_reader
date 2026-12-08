@@ -40,6 +40,12 @@ create index if not exists progress_user_updated_idx
 alter table public.books enable row level security;
 alter table public.progress enable row level security;
 
+-- PostgREST checks table privileges before RLS. Grant only to authenticated;
+-- the policies below still restrict every row to its owner.
+grant usage on schema public to authenticated;
+grant select, insert, delete on public.books to authenticated;
+grant select, insert, update, delete on public.progress to authenticated;
+
 drop policy if exists "books_select_own" on public.books;
 drop policy if exists "books_insert_own" on public.books;
 drop policy if exists "books_delete_own" on public.books;

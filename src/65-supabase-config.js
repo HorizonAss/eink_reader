@@ -9,8 +9,8 @@
  */
 (function (global) {
   global.INK_SUPABASE = global.INK_SUPABASE || {
-    url: '',
-    anonKey: '',
+    url: 'https://dtvjqvhdcyqmkuunjnjo.supabase.co',
+    anonKey: 'sb_publishable_r-mjBV599M4MqIzj8AYwoA_szwo-MgA',
     bucket: 'books'
   };
 })(window);
