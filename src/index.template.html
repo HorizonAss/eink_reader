@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#ffffff">
+<meta name="format-detection" content="telephone=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="墨读">
+<meta name="description" content="墨读：适配 Kindle、iPad、iPhone 的本地电子书阅读器，支持 EPUB、TXT、MOBI。">
+<title>墨读 · 本地电子书阅读器</title>
+<style>
+@@STYLE@@
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ============================================================ 书库 -->
+  <section id="libraryView" class="view" aria-label="本地书库">
+    <div class="library-page">
+      <div class="library-toolbar">
+        <div class="library-actions">
+          <button class="btn-primary btn-import" id="importBtn" type="button">添加图书</button>
+        </div>
+        <nav class="filters" id="formatFilters" aria-label="按格式筛选">
+          <button class="chip" type="button" data-filter="all" aria-pressed="true">全部</button>
+          <button class="chip" type="button" data-filter="EPUB" aria-pressed="false">EPUB</button>
+          <button class="chip" type="button" data-filter="TXT" aria-pressed="false">TXT</button>
+          <button class="chip" type="button" data-filter="MOBI" aria-pressed="false">MOBI</button>
+          <button class="chip" type="button" data-filter="OTHER" aria-pressed="false">其他</button>
+        </nav>
+      </div>
+
+      <div class="status-line is-hidden" id="statusLine">
+        <p id="libraryStatus" role="status" aria-live="polite"></p>
+      </div>
+
+      <ul class="book-list" id="bookList" aria-label="图书列表"></ul>
+
+      <section class="server-library is-hidden" id="serverLibrary" aria-label="电脑书库">
+        <div class="server-toolbar">
+          <button class="btn" id="serverRefresh" type="button">刷新</button>
+        </div>
+        <ul class="server-list" id="serverList"></ul>
+      </section>
+    </div>
+  </section>
+
+  <!-- ============================================================ 阅读 -->
+  <section id="readerView" class="view is-hidden" aria-label="阅读">
+    <header class="reader-bar" id="readerBar">
+      <div class="bar-inner">
+        <div class="bar-back">
+          <button class="btn-quiet" id="backBtn" type="button">‹ 书库</button>
+        </div>
+        <div class="bar-tools">
+          <button id="tocBtn" type="button" aria-expanded="false" aria-controls="tocPanel">目录</button>
+          <button id="displayBtn" type="button" aria-expanded="false" aria-controls="displayPanel">显示</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="page-viewport" id="pageViewport">
+      <div class="page-clip" id="pageClip">
+        <div class="page-flow chapter-body" id="pageFlow" tabindex="-1"></div>
+      </div>
+      <div class="reader-loading" id="readerLoading">正在载入…</div>
+    </main>
+
+    <footer class="reader-footer" id="readerFooter">
+      <div class="pager">
+        <button class="pager-btn" id="prevPage" type="button">上一页</button>
+        <div class="page-counter">
+          <span id="pageInfo">第 1 / 1 页</span>
+          <span id="bookPercent">0%</span>
+        </div>
+        <button class="pager-btn" id="nextPage" type="button">下一页</button>
+      </div>
+    </footer>
+
+    <!-- 目录 -->
+    <section class="toc-panel is-hidden" id="tocPanel" role="dialog" aria-modal="true" aria-label="目录">
+      <div class="toc-toolbar">
+        <button id="tocClose" class="btn" type="button">关闭</button>
+      </div>
+      <ol class="toc-list" id="tocList"></ol>
+    </section>
+
+    <!-- 显示设置 -->
+    <section class="display-panel is-hidden" id="displayPanel" role="dialog" aria-modal="true" aria-label="阅读显示设置">
+      <div class="display-toolbar">
+        <button id="displayClose" class="btn" type="button">关闭</button>
+      </div>
+
+      <div class="setting-row" role="group" aria-label="字号">
+        <div class="stepper">
+          <button id="fontDown" class="btn" type="button" aria-label="缩小字号">A−</button>
+          <span class="stepper-value" id="fontValue">20 px</span>
+          <button id="fontUp" class="btn" type="button" aria-label="放大字号">A+</button>
+        </div>
+      </div>
+
+      <div class="setting-row" role="group" aria-label="行距">
+        <div class="segmented" id="lineOptions" aria-label="行距">
+          <button class="btn" type="button" data-line="1.5" aria-pressed="false">紧凑</button>
+          <button class="btn" type="button" data-line="1.7" aria-pressed="true">标准</button>
+          <button class="btn" type="button" data-line="1.9" aria-pressed="false">宽松</button>
+        </div>
+      </div>
+
+      <div class="setting-row" role="group" aria-label="页边距">
+        <div class="segmented" id="marginOptions" aria-label="页边距">
+          <button class="btn" type="button" data-margin="16" aria-pressed="false">窄</button>
+          <button class="btn" type="button" data-margin="28" aria-pressed="true">标准</button>
+          <button class="btn" type="button" data-margin="44" aria-pressed="false">宽</button>
+        </div>
+      </div>
+
+      <div class="setting-row" role="group" aria-label="翻页方式">
+        <div class="segmented" id="modeOptions" aria-label="翻页方式">
+          <button class="btn" type="button" data-mode="page" aria-pressed="true">分页</button>
+          <button class="btn" type="button" data-mode="scroll" aria-pressed="false">滚动</button>
+        </div>
+      </div>
+
+      <div class="display-actions">
+        <button id="resetSettings" class="btn" type="button">恢复默认</button>
+      </div>
+    </section>
+
+    <div class="panel-backdrop is-hidden" id="panelBackdrop"></div>
+  </section>
+</div>
+
+<input type="file" id="fileInput" class="visually-hidden" multiple
+       accept=".epub,.txt,.mobi,.prc,.azw,.azw3,.md,.markdown,.html,.htm,application/epub+zip,text/plain">
+<div class="visually-hidden" id="liveRegion" role="status" aria-live="polite"></div>
+
+<noscript>
+  <p style="padding:20px;font-family:sans-serif">墨读需要 JavaScript 才能解析和阅读本地图书。</p>
+</noscript>
+
+<script>
+@@SCRIPTS@@
+</script>
+</body>
+</html>

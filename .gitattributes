@@ -1,0 +1,12 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.epub binary
+*.mobi binary
+*.prc binary
+*.azw binary
+*.azw3 binary

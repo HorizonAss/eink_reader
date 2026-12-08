@@ -1,0 +1,1469 @@
+/* ------------------------------------------------------------------
+   墨读 Ink Reader — 单色、低刷新率、本地阅读
+   Deliberately no CSS variables, shadows, gradients, animations or
+   external fonts: this stylesheet must also survive old Kindle WebKit.
+   ------------------------------------------------------------------ */
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  background: #ffffff;
+}
+
+html, body {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  color: #000000;
+  background: #ffffff;
+  font-family: "Noto Sans CJK SC", "Microsoft YaHei", "PingFang SC",
+               "WenQuanYi Micro Hei", sans-serif;
+  font-size: 16px;
+  line-height: 1.55;
+  -webkit-tap-highlight-color: rgba(0, 0, 0, 0);
+}
+
+body.reading {
+  overflow: hidden;
+  height: 100%;
+}
+
+button, input, select, textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  min-height: 44px;
+  padding: 8px 13px;
+  color: #000000;
+  background: #ffffff;
+  border: 1px solid #000000;
+  border-radius: 0;
+  cursor: pointer;
+  line-height: 1.3;
+  text-align: center;
+}
+
+button:focus {
+  outline: 3px solid #000000;
+  outline-offset: 2px;
+}
+
+button:focus-visible {
+  outline: 3px solid #000000;
+  outline-offset: 2px;
+}
+
+button:active {
+  background: #000000;
+  color: #ffffff;
+}
+
+button:disabled {
+  cursor: default;
+  text-decoration: line-through;
+}
+
+h1, h2, h3, h4, p {
+  margin-top: 0;
+}
+
+a {
+  color: #000000;
+  text-decoration: underline;
+}
+
+.is-hidden {
+  display: none !important;
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  border: 0;
+}
+
+.btn-primary {
+  color: #ffffff;
+  background: #000000;
+  font-weight: 700;
+}
+
+.btn-primary:active {
+  color: #000000;
+  background: #ffffff;
+}
+
+.btn-quiet {
+  border-color: #000000;
+  font-weight: 700;
+}
+
+.kicker {
+  margin: 0 0 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* ------------------------------------------------------------------ library */
+
+.view {
+  width: 100%;
+}
+
+.library-page {
+  width: 100%;
+  max-width: 1060px;
+  margin: 0 auto;
+  padding: 28px 24px 40px;
+  padding-top: 28px;
+  padding-top: calc(28px + env(safe-area-inset-top));
+  padding-bottom: 40px;
+  padding-bottom: calc(40px + env(safe-area-inset-bottom));
+}
+
+.masthead {
+  display: table;
+  width: 100%;
+  padding-bottom: 20px;
+  border-bottom: 3px solid #000000;
+}
+
+.masthead-main {
+  display: table-cell;
+  vertical-align: bottom;
+  padding-right: 24px;
+}
+
+.masthead-side {
+  display: table-cell;
+  vertical-align: bottom;
+  width: 280px;
+  text-align: right;
+}
+
+.masthead h1 {
+  margin: 0 0 6px;
+  font-size: 42px;
+  line-height: 1.12;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.tagline {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+.today {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.device-note {
+  margin: 4px 0 12px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.btn-import {
+  min-height: 48px;
+  min-width: 148px;
+  padding: 10px 18px;
+  font-size: 16px;
+}
+
+.library-toolbar {
+  display: table;
+  width: 100%;
+  padding: 0 0 14px;
+  border-bottom: 2px solid #000000;
+}
+
+.library-actions {
+  display: table-cell;
+  vertical-align: middle;
+  width: 1%;
+  padding-right: 16px;
+  white-space: nowrap;
+}
+
+.filters {
+  display: table-cell;
+  vertical-align: middle;
+  text-align: right;
+}
+
+.filters .chip:last-child {
+  margin-right: 0;
+}
+
+.library-stats {
+  display: none;
+}
+
+.chip {
+  min-height: 40px;
+  margin: 0 6px 0 0;
+  padding: 7px 14px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.chip[aria-pressed="true"] {
+  color: #ffffff;
+  background: #000000;
+}
+
+.status-line {
+  display: block;
+  width: 100%;
+  padding: 9px 0;
+  border-bottom: 1px solid #000000;
+}
+
+.status-line p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.status-line.is-hidden {
+  display: none !important;
+}
+
+.drop-hint {
+  display: none;
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  bottom: 16px;
+  left: 16px;
+  z-index: 90;
+  border: 5px solid #000000;
+  background: #ffffff;
+  text-align: center;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.5;
+  padding-top: 40vh;
+}
+
+body.dragging .drop-hint {
+  display: block;
+}
+
+.book-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.book-item {
+  border-bottom: 1px solid #000000;
+}
+
+.book-item:first-child {
+  border-top: 1px solid #000000;
+}
+
+.book-open {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  padding: 16px 16px 10px;
+  border: 0;
+  background: #ffffff;
+  text-align: left;
+}
+
+.book-open:focus-visible {
+  outline: 3px solid #000000;
+  outline-offset: -6px;
+}
+
+.book-topline {
+  display: block;
+  font-size: 12px;
+  line-height: 1.5;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.book-state {
+  margin-left: 6px;
+}
+
+.book-percent {
+  margin-left: 6px;
+}
+
+.book-title {
+  display: block;
+  margin: 6px 0 2px;
+  font-size: 24px;
+  line-height: 1.35;
+  font-weight: 800;
+}
+
+.book-author {
+  display: block;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.book-meta {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.book-progress {
+  display: block;
+  margin-top: 10px;
+}
+
+.progress-track {
+  display: block;
+  height: 8px;
+  border: 1px solid #000000;
+  background: #ffffff;
+}
+
+.progress-fill {
+  display: block;
+  height: 100%;
+  background: #000000;
+}
+
+.progress-label {
+  display: block;
+  margin-top: 5px;
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 700;
+}
+
+.book-cta {
+  display: block;
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.book-actions {
+  padding: 0 16px 10px;
+  text-align: right;
+}
+
+.book-delete {
+  min-height: 40px;
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+.book-delete.is-armed {
+  color: #ffffff;
+  background: #000000;
+}
+
+.list-empty {
+  padding: 24px 16px;
+  border-bottom: 1px solid #000000;
+  font-size: 15px;
+}
+
+.empty-library {
+  max-width: 680px;
+  margin: 40px auto 0;
+  padding: 40px 28px;
+  border: 2px solid #000000;
+}
+
+.empty-kicker {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.empty-library h2 {
+  margin: 0 0 14px;
+  font-size: 30px;
+  line-height: 1.3;
+}
+
+.empty-library p {
+  margin: 0 0 16px;
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.empty-library .hint {
+  margin-top: 18px;
+  margin-bottom: 0;
+  font-size: 13px;
+}
+
+.empty-buttons {
+  margin: 22px 0 0;
+}
+
+.server-library {
+  margin-top: 34px;
+  padding-top: 18px;
+  border-top: 3px solid #000000;
+}
+
+.server-head {
+  display: table;
+  width: 100%;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #000000;
+}
+
+.server-head-main {
+  display: table-cell;
+  vertical-align: bottom;
+  padding-right: 16px;
+}
+
+.server-head .btn {
+  display: table-cell;
+  width: 1%;
+  min-width: 100px;
+  vertical-align: bottom;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.server-head h2 {
+  margin: 4px 0 0;
+  font-size: 24px;
+  line-height: 1.3;
+  font-weight: 800;
+}
+
+.server-note {
+  margin: 12px 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.server-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.server-item {
+  display: table;
+  width: 100%;
+  border-bottom: 1px solid #000000;
+}
+
+.server-item:first-child {
+  border-top: 1px solid #000000;
+}
+
+.server-info {
+  display: table-cell;
+  vertical-align: middle;
+  padding: 11px 12px 11px 0;
+}
+
+.server-title {
+  display: block;
+  font-size: 17px;
+  line-height: 1.4;
+  font-weight: 700;
+  word-wrap: break-word;
+  word-break: break-all;
+}
+
+.server-meta {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.server-action {
+  display: table-cell;
+  width: 1%;
+  vertical-align: middle;
+  padding-left: 10px;
+  white-space: nowrap;
+}
+
+.server-action .btn {
+  min-width: 82px;
+  min-height: 42px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.server-action .btn:disabled {
+  text-decoration: none;
+}
+
+.server-empty {
+  margin: 0;
+  padding: 16px 0;
+  font-size: 14px;
+}
+
+.server-toolbar {
+  padding: 10px 0 8px;
+  text-align: right;
+  border-bottom: 1px solid #000000;
+}
+
+.server-toolbar .btn {
+  min-height: 40px;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+
+.server-list .server-item:first-child {
+  border-top: 0;
+}
+
+.toc-panel {
+  padding: 0 0 24px;
+}
+
+.toc-toolbar {
+  padding: 12px 16px;
+  text-align: right;
+  border-bottom: 1px solid #000000;
+}
+
+.toc-toolbar .btn {
+  min-height: 40px;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+
+.toc-list .toc-item:first-child {
+  border-top: 0;
+}
+
+.display-toolbar {
+  padding: 0 0 8px;
+  text-align: right;
+  border-bottom: 1px solid #000000;
+}
+
+.display-toolbar .btn {
+  min-height: 40px;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+
+.display-actions .btn {
+  margin-left: 0;
+}
+
+.footer {
+  display: table;
+  width: 100%;
+  padding-top: 16px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.footer span {
+  display: table-cell;
+  vertical-align: top;
+}
+
+.footer span + span {
+  text-align: right;
+  white-space: nowrap;
+  padding-left: 20px;
+}
+
+.footer strong {
+  font-size: 12px;
+}
+
+/* ------------------------------------------------------------------- reader */
+
+.reader-bar {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 30;
+  background: #ffffff;
+  border-bottom: 2px solid #000000;
+  padding: 6px 12px;
+  padding-top: 6px;
+  padding-top: calc(6px + env(safe-area-inset-top));
+}
+
+.bar-inner {
+  display: table;
+  width: 100%;
+  table-layout: auto;
+}
+
+.bar-back,
+.bar-tools {
+  display: table-cell;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.bar-back {
+  width: 50%;
+  padding-right: 10px;
+}
+
+.bar-tools {
+  width: 50%;
+  padding-left: 8px;
+  text-align: right;
+}
+
+.bar-tools .btn {
+  min-height: 44px;
+  padding: 6px 11px;
+  font-size: 13px;
+  margin-left: 4px;
+}
+
+.reader-heading {
+  display: table-cell;
+  vertical-align: middle;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.reader-book-title {
+  font-size: 14px;
+  line-height: 1.35;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.reader-chapter-title {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.page-viewport {
+  position: fixed;
+  top: 58px;
+  right: 0;
+  bottom: 68px;
+  left: 0;
+  width: auto;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 26px 32px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.page-clip {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.page-flow {
+  width: 100%;
+  height: 100%;
+  font-family: "Noto Serif CJK SC", "Songti SC", "SimSun", "STSong",
+               "Source Han Serif SC", Georgia, "Times New Roman", serif;
+  font-size: 20px;
+  line-height: 1.7;
+  text-align: justify;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+
+.reader-loading {
+  position: absolute;
+  top: 30px;
+  right: 20px;
+  bottom: 20px;
+  left: 20px;
+  padding: 30px;
+  font-size: 17px;
+  line-height: 1.7;
+  text-align: center;
+  background: #ffffff;
+}
+
+.reader-footer {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 30;
+  background: #ffffff;
+  border-top: 2px solid #000000;
+  padding: 6px 14px 8px;
+  padding-bottom: 8px;
+  padding-bottom: calc(8px + env(safe-area-inset-bottom));
+}
+
+.reader-status {
+  min-height: 18px;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pager {
+  display: -webkit-box;
+  display: flex;
+  -webkit-box-align: center;
+  align-items: center;
+  width: 100%;
+  margin-top: 0;
+}
+
+.pager-btn {
+  -webkit-box-flex: 0;
+  flex: 0 0 auto;
+  min-width: 78px;
+  min-height: 46px;
+  padding: 7px 10px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.page-counter {
+  -webkit-box-flex: 1;
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: center;
+  padding: 0 8px;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.page-counter span {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#pageInfo {
+  font-weight: 700;
+  font-size: 13px;
+}
+
+#bookPercent {
+  margin-top: 1px;
+}
+
+/* --------------------------------------------------------------- chapter text */
+
+.chapter-body {
+  color: #000000;
+}
+
+.chapter-body p {
+  margin: 0 0 0.85em;
+  text-indent: 2em;
+  orphans: 2;
+  widows: 2;
+}
+
+.chapter-body div {
+  margin: 0 0 0.7em;
+}
+
+.chapter-body h1,
+.chapter-body h2,
+.chapter-body h3,
+.chapter-body h4,
+.chapter-body h5,
+.chapter-body h6 {
+  margin: 0 0 0.75em;
+  font-weight: 700;
+  line-height: 1.38;
+  text-indent: 0;
+  page-break-after: avoid;
+  -webkit-column-break-after: avoid;
+  break-after: avoid;
+}
+
+.chapter-body h1 {
+  font-size: 1.55em;
+}
+
+.chapter-body h2 {
+  font-size: 1.32em;
+}
+
+.chapter-body h3 {
+  font-size: 1.16em;
+}
+
+.chapter-body h4,
+.chapter-body h5,
+.chapter-body h6 {
+  font-size: 1.04em;
+}
+
+.chapter-body h1 + p,
+.chapter-body h2 + p,
+.chapter-body h3 + p {
+  text-indent: 2em;
+}
+
+.chapter-body blockquote {
+  margin: 1em 0;
+  padding: 0.1em 0 0.1em 1em;
+  border-left: 3px solid #000000;
+}
+
+.chapter-body blockquote p {
+  text-indent: 0;
+  margin-bottom: 0.5em;
+}
+
+.chapter-body ul,
+.chapter-body ol {
+  margin: 0.8em 0;
+  padding-left: 1.7em;
+}
+
+.chapter-body li {
+  margin: 0 0 0.4em;
+  text-indent: 0;
+}
+
+.chapter-body li p {
+  text-indent: 0;
+  margin-bottom: 0.4em;
+}
+
+.chapter-body pre {
+  margin: 0.9em 0;
+  padding: 0.65em;
+  border: 1px solid #000000;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  font-family: "Courier New", Consolas, monospace;
+  font-size: 0.82em;
+  line-height: 1.5;
+  text-align: left;
+  text-indent: 0;
+}
+
+.chapter-body code,
+.chapter-body kbd,
+.chapter-body samp {
+  font-family: "Courier New", Consolas, monospace;
+  font-size: 0.9em;
+}
+
+.chapter-body table {
+  width: 100%;
+  margin: 1em 0;
+  border-collapse: collapse;
+  font-size: 0.88em;
+  line-height: 1.45;
+}
+
+.chapter-body th,
+.chapter-body td {
+  padding: 0.35em 0.45em;
+  border: 1px solid #000000;
+  text-align: left;
+  vertical-align: top;
+}
+
+.chapter-body th {
+  font-weight: 700;
+}
+
+.chapter-body caption {
+  padding: 0.3em 0;
+  font-weight: 700;
+  text-align: left;
+}
+
+.chapter-body hr {
+  height: 0;
+  margin: 1.3em 0;
+  border: 0;
+  border-top: 1px solid #000000;
+}
+
+.chapter-body img.book-img {
+  display: block;
+  max-width: 100%;
+  max-height: 380px;
+  max-height: 58vh;
+  margin: 0.9em auto;
+  border: 1px solid #000000;
+  page-break-inside: avoid;
+  -webkit-column-break-inside: avoid;
+  break-inside: avoid;
+}
+
+.chapter-body .img-missing {
+  display: block;
+  margin: 0.8em 0;
+  padding: 0.55em 0.7em;
+  border: 1px solid #000000;
+  font-size: 0.82em;
+  line-height: 1.5;
+  text-indent: 0;
+}
+
+.chapter-body .center {
+  text-align: center;
+}
+
+.chapter-body .center p {
+  text-indent: 0;
+}
+
+.chapter-body sup,
+.chapter-body sub {
+  font-size: 0.7em;
+  line-height: 0;
+}
+
+.chapter-body ruby rt {
+  font-size: 0.52em;
+}
+
+.chapter-body .page-end {
+  display: inline;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 1px;
+  line-height: 0;
+}
+
+/* ------------------------------------------------------------------ toc drawer */
+
+.toc-panel {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 50;
+  width: 360px;
+  max-width: 92%;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  background: #ffffff;
+  border-right: 2px solid #000000;
+  padding: 18px 0 24px;
+}
+
+.toc-head {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0 18px 14px;
+  overflow: hidden;
+  border-bottom: 2px solid #000000;
+}
+
+.toc-head-main {
+  display: block;
+  padding-right: 82px;
+}
+
+.toc-head .btn {
+  position: absolute;
+  top: 6px;
+  right: 14px;
+  display: inline-block;
+  width: auto;
+  min-height: 42px;
+  padding: 6px 11px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.toc-head h2 {
+  margin: 4px 0 5px;
+  font-size: 24px;
+  line-height: 1.3;
+  font-weight: 800;
+}
+
+.toc-meta {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.toc-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.toc-item {
+  border-bottom: 1px solid #000000;
+}
+
+.toc-item:first-child {
+  border-top: 1px solid #000000;
+}
+
+.toc-link {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 18px;
+  border: 0;
+  background: #ffffff;
+  text-align: left;
+  font-size: 15px;
+  line-height: 1.45;
+  font-weight: 400;
+}
+
+.toc-item[aria-current="true"] .toc-link {
+  color: #ffffff;
+  background: #000000;
+  font-weight: 700;
+}
+
+.toc-current-mark {
+  display: none;
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.toc-item[aria-current="true"] .toc-current-mark {
+  display: inline-block;
+}
+
+.toc-foot {
+  padding: 18px;
+  border-top: 1px solid #000000;
+}
+
+.toc-empty {
+  padding: 20px 18px;
+  font-size: 14px;
+}
+
+/* --------------------------------------------------------------- display panel */
+
+.display-panel {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 60;
+  width: 100%;
+  max-width: 620px;
+  max-height: 92%;
+  margin: 0 auto;
+  overflow-y: auto;
+  background: #ffffff;
+  border: 2px solid #000000;
+  padding: 14px 18px 16px;
+  padding-bottom: 16px;
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+}
+
+.display-head {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding-bottom: 10px;
+  overflow: hidden;
+  border-bottom: 2px solid #000000;
+}
+
+.display-head-main {
+  display: block;
+  padding-right: 82px;
+}
+
+.display-head .btn {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: inline-block;
+  width: auto;
+  min-height: 42px;
+  padding: 6px 11px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.display-head h2 {
+  margin: 4px 0 0;
+  font-size: 23px;
+  line-height: 1.3;
+  font-weight: 800;
+}
+
+.setting-row {
+  padding: 12px 0;
+  border-bottom: 1px solid #000000;
+}
+
+.setting-row:last-of-type {
+  border-bottom: 0;
+}
+
+.setting-label {
+  display: block;
+  margin-bottom: 9px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.stepper {
+  display: table;
+  width: 100%;
+}
+
+.stepper .btn,
+.stepper-value {
+  display: table-cell;
+  vertical-align: middle;
+}
+
+.stepper .btn {
+  width: 66px;
+  min-height: 46px;
+  padding: 6px 8px;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.stepper-value {
+  text-align: center;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.segmented {
+  font-size: 0;
+}
+
+.segmented .btn {
+  display: inline-block;
+  min-height: 44px;
+  margin: 0 6px 6px 0;
+  padding: 7px 13px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.segmented .btn[aria-pressed="true"] {
+  color: #ffffff;
+  background: #000000;
+}
+
+.display-actions {
+  padding-top: 14px;
+  text-align: right;
+}
+
+.display-actions .btn {
+  display: inline-block;
+  width: auto;
+  min-width: 128px;
+  margin-left: 8px;
+}
+
+.display-hint {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.panel-backdrop {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 55;
+  background: #ffffff;
+}
+
+/* ----------------------------------------------------------------- responsive */
+
+@media (max-width: 760px) {
+  .library-page {
+    padding: 20px 16px 32px;
+    padding-top: 20px;
+    padding-top: calc(20px + env(safe-area-inset-top));
+    padding-bottom: 32px;
+    padding-bottom: calc(32px + env(safe-area-inset-bottom));
+  }
+
+  .masthead {
+    display: block;
+  }
+
+  .masthead-main,
+  .masthead-side {
+    display: block;
+    width: auto;
+    text-align: left;
+    padding-right: 0;
+  }
+
+  .masthead h1 {
+    font-size: 34px;
+  }
+
+  .masthead-side {
+    margin-top: 14px;
+  }
+
+  .device-note {
+    margin-bottom: 12px;
+  }
+
+  .btn-import {
+    width: 100%;
+  }
+
+  .library-toolbar {
+    display: block;
+  }
+
+  .filters {
+    display: block;
+    margin-bottom: 8px;
+  }
+
+  .library-stats {
+    display: block;
+    text-align: left;
+    white-space: normal;
+  }
+
+  .status-line {
+    display: block;
+    min-height: 44px;
+  }
+
+  .status-line p,
+  .storage-note {
+    display: block;
+    width: auto;
+  }
+
+  .storage-note {
+    margin-top: 4px;
+  }
+
+  .book-title {
+    font-size: 21px;
+  }
+
+  .footer {
+    display: block;
+  }
+
+  .footer span {
+    display: block;
+  }
+
+  .footer span + span {
+    text-align: left;
+    padding-left: 0;
+    margin-top: 6px;
+    white-space: normal;
+  }
+
+  .page-viewport {
+    padding: 18px 20px;
+  }
+
+  .toc-panel {
+    width: 92%;
+  }
+
+  .display-panel {
+    max-width: none;
+    border-left: 0;
+    border-right: 0;
+  }
+}
+
+@media (max-width: 600px) {
+  .toc-panel {
+    width: 100%;
+    max-width: 100%;
+    border-right: 0;
+  }
+}
+
+@media (max-width: 820px) {
+  .toc-panel {
+    width: 100%;
+    max-width: 100%;
+    border-right: 0;
+  }
+
+  .display-panel {
+    top: 0;
+    bottom: 0;
+    width: 100%;
+    max-width: 100%;
+    max-height: none;
+    border: 0;
+  }
+}
+
+@media (max-width: 420px) {
+  .masthead h1 {
+    font-size: 30px;
+  }
+
+  .tagline {
+    font-size: 14px;
+  }
+
+  .chip {
+    min-height: 38px;
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+
+  .book-open {
+    padding: 16px 12px 10px;
+  }
+
+  .book-title {
+    font-size: 20px;
+  }
+
+  .book-actions {
+    padding: 0 12px 12px;
+  }
+
+  .page-viewport {
+    padding: 14px 16px;
+  }
+
+  .reader-bar {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  .bar-back {
+    padding-right: 4px;
+  }
+
+  .bar-back .btn {
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+
+  .bar-tools .btn {
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+
+  .pager-btn {
+    min-width: 70px;
+    padding: 6px 7px;
+    font-size: 13px;
+  }
+
+  .page-counter {
+    padding: 0 4px;
+  }
+}
+
+@media (max-height: 520px) {
+  .page-viewport {
+    padding-top: 12px;
+    padding-bottom: 12px;
+  }
+
+  .reader-status {
+    min-height: 16px;
+  }
+}
+
+@media (min-width: 900px) {
+  .page-viewport {
+    max-width: 820px;
+  }
+
+  .toc-panel {
+    width: 380px;
+  }
+}
+
+/* Minimal UI overrides */
+.toc-panel {
+  padding: 0 0 24px;
+}
+
+.toc-list .toc-item:first-child {
+  border-top: 0;
+}
+
+.display-actions .btn {
+  margin-left: 0;
+}
+
+@media (max-width: 760px) {
+  .library-actions {
+    display: block;
+    width: auto;
+    padding-right: 0;
+    margin-bottom: 10px;
+  }
+
+  .library-actions .btn-import {
+    width: 100%;
+  }
+
+  .status-line {
+    min-height: 0;
+  }
+}

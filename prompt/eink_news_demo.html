@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#ffffff">
+  <title>墨水屏信息简报 Demo</title>
+  <style>
+    :root {
+      --paper: #ffffff;
+      --ink: #000000;
+      --line: 1px;
+      --body-size: 18px;
+      --page-pad: 20px;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body { min-height: 100%; }
+
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: var(--paper);
+      font-family: "Noto Sans CJK SC", "Microsoft YaHei", "PingFang SC",
+                   "WenQuanYi Micro Hei", sans-serif;
+      font-size: var(--body-size);
+      line-height: 1.6;
+      -webkit-text-size-adjust: 100%;
+      text-size-adjust: 100%;
+    }
+
+    button, input, select, textarea { font: inherit; }
+    button {
+      min-height: 46px;
+      padding: 9px 13px;
+      color: var(--ink);
+      background: var(--paper);
+      border: 1px solid var(--ink);
+      border-radius: 0;
+      cursor: pointer;
+      line-height: 1.35;
+    }
+    button:focus-visible {
+      outline: 3px solid var(--ink);
+      outline-offset: 3px;
+    }
+    button:disabled { cursor: default; text-decoration: line-through; }
+
+    .page {
+      width: min(1120px, 100%);
+      margin: 0 auto;
+      padding: var(--page-pad);
+    }
+
+    .masthead {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+      padding-bottom: 14px;
+      border-bottom: 2px solid var(--ink);
+    }
+    .brand-kicker {
+      margin: 0 0 3px;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: .08em;
+    }
+    h1 {
+      margin: 0;
+      font-size: 30px;
+      line-height: 1.25;
+      font-weight: 800;
+    }
+    .date-block { text-align: right; flex: 0 0 auto; }
+    .date { font-size: 17px; font-weight: 700; }
+    .device-note { margin-top: 3px; font-size: 15px; }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--ink);
+    }
+    .tabs, .tools, .reader-actions, .pager {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .tab[aria-pressed="true"], .primary {
+      color: var(--paper);
+      background: var(--ink);
+      font-weight: 700;
+    }
+    .tool-label { font-size: 15px; font-weight: 700; }
+    .status-line {
+      min-height: 38px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 6px 0;
+      font-size: 15px;
+      border-bottom: 1px solid var(--ink);
+    }
+    .status-message { margin: 0; }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(260px, 34%) minmax(0, 1fr);
+      min-height: 410px;
+      border-bottom: 2px solid var(--ink);
+    }
+    .inbox {
+      min-width: 0;
+      padding: 16px 16px 18px 0;
+      border-right: 1px solid var(--ink);
+    }
+    .reading-pane {
+      min-width: 0;
+      padding: 18px 0 22px 22px;
+    }
+    .section-heading {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin: 0 0 12px;
+    }
+    .section-heading h2 {
+      margin: 0;
+      font-size: 21px;
+      line-height: 1.35;
+    }
+    .count { font-size: 15px; white-space: nowrap; }
+
+    .message-list { display: grid; gap: 0; }
+    .message-item {
+      display: block;
+      width: 100%;
+      min-height: 0;
+      padding: 12px 10px;
+      text-align: left;
+      border: 0;
+      border-top: 1px solid var(--ink);
+    }
+    .message-item:last-child { border-bottom: 1px solid var(--ink); }
+    .message-item[aria-current="true"] {
+      border-left: 5px solid var(--ink);
+      padding-left: 7px;
+      background: var(--ink);
+      color: var(--paper);
+    }
+    .message-meta {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 5px;
+      font-size: 14px;
+      font-weight: 700;
+    }
+    .message-title {
+      display: block;
+      font-size: 18px;
+      line-height: 1.45;
+      font-weight: 700;
+    }
+    .message-summary {
+      display: block;
+      margin-top: 5px;
+      font-size: 15px;
+      line-height: 1.5;
+    }
+    .message-item[aria-current="true"] .message-meta,
+    .message-item[aria-current="true"] .message-summary { color: var(--paper); }
+
+    .article-label {
+      display: inline-block;
+      margin-bottom: 10px;
+      padding: 3px 7px;
+      border: 1px solid var(--ink);
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .article-title {
+      margin: 0 0 10px;
+      font-size: 27px;
+      line-height: 1.4;
+      font-weight: 800;
+    }
+    .article-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      padding-bottom: 13px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--ink);
+      font-size: 15px;
+    }
+    .article-body { font-size: var(--body-size); line-height: 1.75; }
+    .article-body p { margin: 0 0 1em; }
+    .article-body ul { padding-left: 1.4em; }
+    .article-body li { margin: 0 0 .55em; }
+    .article-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-top: 15px;
+      margin-top: 18px;
+      border-top: 1px solid var(--ink);
+    }
+    .read-state { font-size: 15px; font-weight: 700; }
+    .empty-state { padding: 20px 0; font-size: 17px; }
+
+    .footer {
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding-top: 12px;
+      font-size: 14px;
+    }
+    .footer strong { font-size: 15px; }
+
+    @media (max-width: 720px) {
+      :root { --page-pad: 14px; }
+      .masthead { align-items: flex-start; flex-direction: column; }
+      .date-block { text-align: left; }
+      .workspace { grid-template-columns: 1fr; }
+      .inbox { padding: 15px 0; border-right: 0; border-bottom: 2px solid var(--ink); }
+      .reading-pane { padding: 18px 0 22px; }
+      .article-title { font-size: 24px; }
+    }
+
+    @media (max-width: 420px) {
+      h1 { font-size: 26px; }
+      .toolbar { align-items: flex-start; }
+      .tools { width: 100%; }
+      .tools button { flex: 1; }
+      .status-line { align-items: flex-start; flex-direction: column; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="masthead">
+      <div>
+        <p class="brand-kicker">DAILY BRIEFING / 信息终端</p>
+        <h1>今日信息简报</h1>
+      </div>
+      <div class="date-block">
+        <div class="date">2026年12月8日 · 星期二</div>
+        <div class="device-note">单色显示模式 · 手动更新</div>
+      </div>
+    </header>
+
+    <section class="toolbar" aria-label="信息筛选与显示设置">
+      <nav class="tabs" aria-label="信息栏目">
+        <button class="tab" type="button" data-filter="全部" aria-pressed="true">全部</button>
+        <button class="tab" type="button" data-filter="通知" aria-pressed="false">通知</button>
+        <button class="tab" type="button" data-filter="资讯" aria-pressed="false">资讯</button>
+        <button class="tab" type="button" data-filter="天气" aria-pressed="false">天气</button>
+        <button class="tab" type="button" data-filter="交通" aria-pressed="false">交通</button>
+      </nav>
+      <div class="tools" aria-label="阅读显示设置">
+        <span class="tool-label">字号</span>
+        <button type="button" id="fontDown" aria-label="缩小字号">A−</button>
+        <button type="button" id="fontUp" aria-label="放大字号">A+</button>
+      </div>
+    </section>
+
+    <div class="status-line">
+      <p class="status-message" id="statusMessage" role="status" aria-live="polite">当前显示最近 4 条信息。新内容不会自动打断阅读。</p>
+      <button class="primary" type="button" id="loadUpdates">载入更新（2）</button>
+    </div>
+
+    <main class="workspace">
+      <aside class="inbox" aria-label="信息列表">
+        <div class="section-heading">
+          <h2>信息列表</h2>
+          <span class="count" id="listCount">4 条</span>
+        </div>
+        <div class="message-list" id="messageList"></div>
+      </aside>
+
+      <article class="reading-pane" aria-label="正文阅读区" aria-live="polite">
+        <div id="articleContent"></div>
+      </article>
+    </main>
+
+    <footer class="footer">
+      <span><strong>阅读提示：</strong>选择左侧条目查看完整内容。</span>
+      <span>本页面为交互原型 · 内容为演示数据</span>
+    </footer>
+  </div>
+
+  <script>
+    const articles = [
+      {
+        id: 1, category: "通知", tag: "重要通知", date: "12月8日 09:20",
+        title: "关于本周信息服务维护的通知",
+        summary: "信息推送服务将于本周五凌晨进行例行维护，维护期间新消息可能延迟到达。",
+        source: "信息服务中心", read: false,
+        paragraphs: [
+          "为提升信息推送服务的稳定性，系统计划于本周五凌晨进行例行维护。维护期间，网页仍可打开和阅读已缓存的内容，但新消息可能出现延迟。",
+          "建议在维护开始前完成重要信息的阅读。维护结束后，终端可通过页面顶部的“载入更新”按钮获取新增内容。",
+          "本次维护不涉及用户个人资料及本地阅读记录。"
+        ]
+      },
+      {
+        id: 2, category: "交通", tag: "出行提示", date: "12月8日 08:45",
+        title: "城区部分道路施工，请注意绕行",
+        summary: "部分路段将进行道路养护。经过施工区域时请留意现场标志，并提前规划路线。",
+        source: "城市交通信息", read: false,
+        paragraphs: [
+          "受道路养护施工影响，城区部分路段将采取临时交通管理措施。施工区域可能出现车道收窄和通行速度下降。",
+          "建议出行前查看实时交通信息，经过施工区域时减速慢行，并按照现场交通标志和工作人员指引通行。"
+        ]
+      },
+      {
+        id: 3, category: "天气", tag: "天气提示", date: "12月8日 07:30",
+        title: "明日天气提示：早晚温差较大",
+        summary: "预计明日气温变化明显，早晚体感偏冷，外出建议适当增加衣物。",
+        source: "天气信息服务", read: true,
+        paragraphs: [
+          "预计明日天气总体平稳，但早晚温差较大。清晨和夜间体感偏冷，午后相对舒适。",
+          "早出晚归时建议适当增加衣物。天气信息可能随预报更新而变化，请以当地最新预报为准。"
+        ]
+      },
+      {
+        id: 4, category: "资讯", tag: "今日资讯", date: "12月7日 18:10",
+        title: "本周公共文化活动信息汇总",
+        summary: "本周多个公共文化场馆将举办主题展览、阅读分享和公益讲座。",
+        source: "公共文化资讯", read: true,
+        paragraphs: [
+          "本周公共文化活动包括主题展览、阅读分享和公益讲座等类型，部分活动需要提前预约。",
+          "建议参加活动前核对场馆开放时间、预约要求及交通安排。具体活动信息以主办方发布为准。"
+        ]
+      }
+    ];
+
+    const queuedUpdates = [
+      {
+        id: 5, category: "通知", tag: "新增通知", date: "12月8日 10:05",
+        title: "公共区域设备巡检安排",
+        summary: "今日下午将对公共区域的信息显示设备进行巡检，期间个别终端可能短暂停止更新。",
+        source: "设备管理部门", read: false,
+        paragraphs: [
+          "今日下午将对公共区域的信息显示设备开展例行巡检。巡检内容包括设备运行状态、网络连接和信息显示效果。",
+          "巡检期间，个别终端可能短暂停止接收新消息。已经显示的内容不受影响，巡检结束后可手动载入更新。"
+        ]
+      },
+      {
+        id: 6, category: "资讯", tag: "新增资讯", date: "12月8日 10:12",
+        title: "本周办事服务时间调整提醒",
+        summary: "部分服务窗口本周服务时间有所调整，办理业务前请先确认开放时间。",
+        source: "公共服务信息", read: false,
+        paragraphs: [
+          "本周部分公共服务窗口的服务时间有所调整。不同窗口的调整安排可能不同，请以对应服务机构公布的信息为准。",
+          "需要现场办理业务的用户，建议提前确认窗口开放时间、所需材料和预约方式，避免空跑。"
+        ]
+      }
+    ];
+
+    let selectedId = articles[0].id;
+    let activeFilter = "全部";
+    let bodySize = 18;
+    let updatesLoaded = false;
+
+    const listEl = document.getElementById("messageList");
+    const articleEl = document.getElementById("articleContent");
+    const statusEl = document.getElementById("statusMessage");
+    const countEl = document.getElementById("listCount");
+
+    function visibleArticles() {
+      return articles.filter(item => activeFilter === "全部" || item.category === activeFilter);
+    }
+
+    function selectedArticle() {
+      return articles.find(item => item.id === selectedId) || visibleArticles()[0] || null;
+    }
+
+    function renderList() {
+      const visible = visibleArticles();
+      countEl.textContent = `${visible.length} 条`;
+      listEl.replaceChildren();
+
+      if (!visible.length) {
+        const empty = document.createElement("p");
+        empty.className = "empty-state";
+        empty.textContent = "当前栏目暂无信息。";
+        listEl.append(empty);
+        return;
+      }
+
+      visible.forEach(item => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "message-item";
+        button.setAttribute("aria-current", String(item.id === selectedId));
+        button.setAttribute("aria-label", `${item.category}，${item.title}${item.read ? "，已读" : "，未读"}`);
+
+        const meta = document.createElement("span");
+        meta.className = "message-meta";
+        const category = document.createElement("span");
+        category.textContent = `[${item.category}]${item.read ? " [已读]" : " [未读]"}`;
+        const date = document.createElement("span");
+        date.textContent = item.date;
+        meta.append(category, date);
+
+        const title = document.createElement("span");
+        title.className = "message-title";
+        title.textContent = item.title;
+        const summary = document.createElement("span");
+        summary.className = "message-summary";
+        summary.textContent = item.summary;
+        button.append(meta, title, summary);
+        button.addEventListener("click", () => {
+          selectedId = item.id;
+          render();
+        });
+        listEl.append(button);
+      });
+    }
+
+    function renderArticle() {
+      const item = selectedArticle();
+      articleEl.replaceChildren();
+      if (!item) {
+        const empty = document.createElement("p");
+        empty.className = "empty-state";
+        empty.textContent = "请选择一条信息。";
+        articleEl.append(empty);
+        return;
+      }
+
+      const label = document.createElement("div");
+      label.className = "article-label";
+      label.textContent = `${item.tag} / ${item.category}`;
+      const title = document.createElement("h2");
+      title.className = "article-title";
+      title.textContent = item.title;
+      const meta = document.createElement("div");
+      meta.className = "article-meta";
+      [item.date, `来源：${item.source}`, item.read ? "阅读状态：已读" : "阅读状态：未读"].forEach(value => {
+        const span = document.createElement("span");
+        span.textContent = value;
+        meta.append(span);
+      });
+      const body = document.createElement("div");
+      body.className = "article-body";
+      item.paragraphs.forEach(text => {
+        const p = document.createElement("p");
+        p.textContent = text;
+        body.append(p);
+      });
+
+      const actions = document.createElement("div");
+      actions.className = "article-actions";
+      const state = document.createElement("span");
+      state.className = "read-state";
+      state.textContent = item.read ? "[已读] 已完成阅读" : "[未读] 尚未标记为已读";
+      const buttons = document.createElement("div");
+      buttons.className = "reader-actions";
+      const readButton = document.createElement("button");
+      readButton.type = "button";
+      readButton.textContent = item.read ? "标记为未读" : "标记为已读";
+      readButton.addEventListener("click", () => {
+        item.read = !item.read;
+        render();
+        statusEl.textContent = item.read ? "已将这条信息标记为已读。" : "已将这条信息标记为未读。";
+      });
+      buttons.append(readButton);
+      actions.append(state, buttons);
+      articleEl.append(label, title, meta, body, actions);
+    }
+
+    function render() {
+      renderList();
+      renderArticle();
+      document.querySelectorAll(".tab").forEach(button => {
+        button.setAttribute("aria-pressed", String(button.dataset.filter === activeFilter));
+      });
+    }
+
+    document.querySelectorAll(".tab").forEach(button => {
+      button.addEventListener("click", () => {
+        activeFilter = button.dataset.filter;
+        const visible = visibleArticles();
+        if (!visible.some(item => item.id === selectedId)) {
+          selectedId = visible[0]?.id ?? null;
+        }
+        statusEl.textContent = `已切换到“${activeFilter}”栏目。`;
+        render();
+      });
+    });
+
+    document.getElementById("fontDown").addEventListener("click", () => {
+      bodySize = Math.max(16, bodySize - 1);
+      document.documentElement.style.setProperty("--body-size", `${bodySize}px`);
+      statusEl.textContent = `正文显示字号：${bodySize}px。`;
+    });
+    document.getElementById("fontUp").addEventListener("click", () => {
+      bodySize = Math.min(24, bodySize + 1);
+      document.documentElement.style.setProperty("--body-size", `${bodySize}px`);
+      statusEl.textContent = `正文显示字号：${bodySize}px。`;
+    });
+
+    document.getElementById("loadUpdates").addEventListener("click", event => {
+      if (updatesLoaded) {
+        statusEl.textContent = "当前没有待载入的新信息。";
+        return;
+      }
+      articles.unshift(...queuedUpdates);
+      updatesLoaded = true;
+      activeFilter = "全部";
+      selectedId = queuedUpdates[0].id;
+      event.currentTarget.textContent = "暂无待载入更新";
+      event.currentTarget.disabled = true;
+      statusEl.textContent = "已载入 2 条新信息。新内容已加入列表，未自动打断后续阅读。";
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>

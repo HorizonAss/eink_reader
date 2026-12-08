@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>parser test</title>
+<style>
+  body { font: 16px/1.5 sans-serif; margin: 20px; }
+  pre { white-space: pre-wrap; border: 1px solid #000; padding: 12px; }
+  .book-img { max-width: 300px; max-height: 200px; border: 1px solid #000; }
+  .img-missing { border: 1px solid #000; padding: 4px; }
+</style>
+</head>
+<body>
+<pre id="out">loading…</pre>
+<script src="../src/00-core.js"></script>
+<script src="../src/05-encoding.js"></script>
+<script src="../src/gbk-table.js"></script>
+<script src="../src/10-inflate.js"></script>
+<script src="../src/15-zip.js"></script>
+<script src="../src/20-html.js"></script>
+<script src="../src/30-text.js"></script>
+<script src="../src/40-epub.js"></script>
+<script src="../src/50-mobi.js"></script>
+<script>
+(function () {
+  var out = document.getElementById('out');
+  window.__result = null;
+  window.__errors = [];
+  function summary(book, label) {
+    var imgs = 0, text = 0;
+    for (var i = 0; i < book.chapters.length; i++) {
+      if (/<img\b/i.test(book.chapters[i].html)) imgs++;
+      text += book.chapters[i].chars;
+    }
+    return {
+      label: label, title: book.title, author: book.author, format: book.format,
+      encoding: book.encoding || '', chapters: book.chapters.length,
+      totalChars: book.totalChars, countedChars: text, chaptersWithImages: imgs,
+      toc: book.toc.slice(0, 12),
+      firstChapterHtml: book.chapters[0].html.slice(0, 900)
+    };
+  }
+  function load(url, binary) {
+    return fetch(url).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + url);
+      return binary ? r.arrayBuffer() : r.text();
+    });
+  }
+  function run() {
+    var jobs = [];
+    jobs.push(load('fixtures/sample.epub', true).then(function (buf) {
+      return summary(ER.parseEpub(buf, 'sample.epub'), 'epub');
+    }));
+    jobs.push(load('fixtures/sample-utf8.txt', true).then(function (buf) {
+      return summary(ER.parsePlainText(new Uint8Array(buf), 'sample-utf8.txt'), 'txt-utf8');
+    }));
+    jobs.push(load('fixtures/sample-gbk.txt', true).then(function (buf) {
+      return summary(ER.parsePlainText(new Uint8Array(buf), 'sample-gbk.txt'), 'txt-gbk');
+    }));
+    jobs.push(load('fixtures/sample-mobi-uncompressed.mobi', true).then(function (buf) {
+      return summary(ER.parseMobi(new Uint8Array(buf), 'sample-mobi-uncompressed.mobi'), 'mobi-uncompressed');
+    }));
+    jobs.push(load('fixtures/sample-mobi-palmdoc.mobi', true).then(function (buf) {
+      return summary(ER.parseMobi(new Uint8Array(buf), 'sample-mobi-palmdoc.mobi'), 'mobi-palmdoc');
+    }));
+    jobs.push(load('fixtures/sample-mobi-huff.mobi', true).then(function (buf) {
+      return summary(ER.parseMobi(new Uint8Array(buf), 'sample-mobi-huff.mobi'), 'mobi-huff');
+    }));
+    jobs.push(load('fixtures/alice.mobi', true).then(function (buf) {
+      return summary(ER.parseMobi(new Uint8Array(buf), 'alice.mobi'), 'alice-mobi');
+    }));
+    jobs.push(load('fixtures/alice.epub', true).then(function (buf) {
+      return summary(ER.parseEpub(buf, 'alice.epub'), 'alice-epub');
+    }));
+    jobs.push(load('fixtures/alice-images.mobi', true).then(function (buf) {
+      return summary(ER.parseMobi(new Uint8Array(buf), 'alice-images.mobi'), 'alice-images-mobi');
+    }));
+    jobs.push(load('fixtures/sample-mobi6.mobi', true).then(function (buf) {
+      return summary(ER.parseMobi(new Uint8Array(buf), 'sample-mobi6.mobi'), 'sample-mobi6');
+    }));
+    jobs.push(load('fixtures/sample.md', true).then(function (buf) {
+      return summary(ER.parsePlainText(new Uint8Array(buf), 'sample.md'), 'md');
+    }));
+    jobs.push(load('fixtures/sample.html', true).then(function (buf) {
+      return summary(ER.parseHtmlBook(new Uint8Array(buf), 'sample.html'), 'html');
+    }));
+    return Promise.all(jobs);
+  }
+  run().then(function (results) {
+    window.__result = results;
+    out.textContent = JSON.stringify(results, null, 2);
+    document.title = 'parser test ok';
+  }).catch(function (err) {
+    window.__errors.push(String(err && err.stack || err));
+    out.textContent = 'ERROR: ' + err;
+    document.title = 'parser test error';
+  });
+})();
+</script>
+</body>
+</html>
