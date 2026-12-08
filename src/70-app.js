@@ -21,6 +21,15 @@
     serverBooks: [],
     serverLoaded: false,
     serverLoading: false,
+    supabaseEnabled: false,
+    signedIn: false,
+    userEmail: '',
+    authOpen: false,
+    syncing: false,
+    remoteProgress: {},
+    progressTimer: null,
+    progressQueue: {},
+    flushingProgress: false,
 
     book: null,
     meta: null,
@@ -100,7 +109,7 @@
 
   /* --------------------------------------------------------------- storage */
 
-  function loadLibrary() {
+  function loadLibrary(cb) {
     ER.store.loadMeta(function (err, list) {
       if (err) {
         state.books = [];
@@ -111,6 +120,7 @@
       }
       normalizeBooks();
       renderLibrary();
+      if (typeof cb === 'function') cb();
     });
   }
 
@@ -258,20 +268,30 @@
       button.textContent = '确认删除';
       return;
     }
-    ER.store.deleteBook(book.id, function (err) {
-      var next = [];
-      for (var i = 0; i < state.books.length; i++) {
-        if (state.books[i].id !== book.id) next.push(state.books[i]);
-      }
-      state.books = next;
-      resetDeleteArmed();
-      renderLibrary();
-      if (err) {
-        setStatus('删除失败');
-      } else {
-        setStatus('');
-      }
-    });
+    var removeLocal = function () {
+      ER.store.deleteBook(book.id, function (err) {
+        var next = [];
+        for (var i = 0; i < state.books.length; i++) {
+          if (state.books[i].id !== book.id) next.push(state.books[i]);
+        }
+        state.books = next;
+        resetDeleteArmed();
+        renderLibrary();
+        setStatus(err ? '删除失败' : '');
+      });
+    };
+    if (book.remote) {
+      deleteRemoteBook(book, function (err) {
+        if (err) {
+          resetDeleteArmed();
+          setStatus('删除失败');
+          return;
+        }
+        removeLocal();
+      });
+    } else {
+      removeLocal();
+    }
   }
 
   function handleFilter(value) {
@@ -346,7 +366,7 @@
     applyReaderStyles();
     var loadToken = ++state.loadToken;
 
-    ER.store.loadContent(book.id, function (err, content) {
+    loadBookContent(book, function (err, content) {
       if (loadToken !== state.loadToken || state.view !== 'reader') return;
       if (err || !content || !content.chapters || !content.chapters.length) {
         els.readerLoading.textContent = '载入失败';
@@ -667,6 +687,7 @@
       updatedAt: new Date().getTime()
     };
     ER.store.saveProgress(state.meta.id, progress);
+    if (state.signedIn && state.meta.remote) queueProgress(state.meta, progress);
     state.meta.progress = percent;
     state.meta.finished = finished;
     state.meta.lastReadAt = progress.updatedAt;
@@ -829,6 +850,415 @@
       event.preventDefault();
       first.focus();
     }
+  }
+
+  /* -------------------------------------------------------------- supabase */
+
+  function updateAuthUI() {
+    if (!state.supabaseEnabled) {
+      setHidden(els.authBtn, true);
+      return;
+    }
+    setHidden(els.authBtn, false);
+    els.authBtn.textContent = state.signedIn ? '账号' : '登录';
+    setHidden(els.authForm, state.signedIn);
+    setHidden(els.authSignedIn, !state.signedIn);
+    if (els.authUser) els.authUser.textContent = state.userEmail || '';
+  }
+
+  function openAuth() {
+    if (!state.supabaseEnabled) return;
+    state.authOpen = true;
+    updateAuthUI();
+    setHidden(els.authPanel, false);
+    setHidden(els.authBackdrop, false);
+    global.setTimeout(function () {
+      try {
+        if (state.signedIn) els.authLogout.focus();
+        else els.authEmail.focus();
+      } catch (e) { /* ignore */ }
+    }, 0);
+  }
+
+  function closeAuth() {
+    if (!state.authOpen) {
+      setHidden(els.authPanel, true);
+      setHidden(els.authBackdrop, true);
+      return;
+    }
+    state.authOpen = false;
+    setHidden(els.authPanel, true);
+    setHidden(els.authBackdrop, true);
+    try { els.authBtn.focus(); } catch (e) { /* ignore */ }
+  }
+
+  function doLogin() {
+    if (!state.supabaseEnabled) return;
+    var email = ER.trim(els.authEmail.value);
+    var password = els.authPassword.value;
+    if (!email || !password) {
+      setStatus('登录失败');
+      return;
+    }
+    els.authLogin.disabled = true;
+    els.authLogin.textContent = '登录中';
+    ER.supabase.signIn(email, password, function (err, user) {
+      els.authLogin.disabled = false;
+      els.authLogin.textContent = '登录';
+      if (err) {
+        setStatus('登录失败');
+        return;
+      }
+      state.signedIn = true;
+      state.userEmail = user && user.email ? user.email : email;
+      els.authPassword.value = '';
+      updateAuthUI();
+      closeAuth();
+      setStatus('同步中…');
+      syncRemote();
+    });
+  }
+
+  function doLogout() {
+    ER.supabase.signOut(function () { /* ignore */ });
+    if (state.progressTimer) {
+      global.clearTimeout(state.progressTimer);
+      state.progressTimer = null;
+    }
+    state.flushingProgress = false;
+    state.signedIn = false;
+    state.userEmail = '';
+    state.remoteProgress = {};
+    state.progressQueue = {};
+    updateAuthUI();
+    closeAuth();
+    setStatus('');
+  }
+
+  function parseTime(value) {
+    var t = Date.parse(value);
+    return isNaN(t) ? 0 : t;
+  }
+
+  function syncAuthState() {
+    if (!ER.supabase.signedIn() && state.signedIn) {
+      state.signedIn = false;
+      state.userEmail = '';
+      updateAuthUI();
+    }
+  }
+
+  function remoteMeta(row) {
+    return {
+      id: row.id,
+      remote: true,
+      storagePath: row.storage_path,
+      hash: row.hash,
+      fingerprint: row.hash,
+      title: row.title || '未命名图书',
+      author: row.author || '未知作者',
+      format: String(row.format || 'TXT').toUpperCase(),
+      filename: row.filename || '',
+      size: Number(row.size) || 0,
+      chapterCount: Number(row.chapter_count) || 0,
+      totalChars: Number(row.total_chars) || 0,
+      importedAt: parseTime(row.created_at) || new Date().getTime()
+    };
+  }
+
+  function mergeRemoteBooks(rows) {
+    var byId = {};
+    var hashes = {};
+    var i;
+    for (i = 0; i < rows.length; i++) {
+      var meta = remoteMeta(rows[i]);
+      byId[meta.id] = meta;
+      hashes[meta.hash] = true;
+    }
+
+    var kept = [];
+    for (i = 0; i < state.books.length; i++) {
+      var book = state.books[i];
+      if (book.remote && !byId[book.id]) {
+        ER.store.deleteBook(book.id, function () { /* ignore */ });
+        continue;
+      }
+      if (!book.remote && book.fingerprint && hashes[book.fingerprint]) {
+        ER.store.deleteBook(book.id, function () { /* ignore */ });
+        continue;
+      }
+      kept.push(book);
+    }
+
+    for (var id in byId) {
+      if (!Object.prototype.hasOwnProperty.call(byId, id)) continue;
+      var remote = byId[id];
+      var found = false;
+      for (i = 0; i < kept.length; i++) {
+        if (kept[i].id === id) {
+          kept[i] = remote;
+          found = true;
+          break;
+        }
+      }
+      if (!found) kept.push(remote);
+      ER.store.saveMeta(remote, function () { /* cache is best effort */ });
+    }
+
+    state.books = kept;
+  }
+
+  function mergeRemoteProgress(rows) {
+    state.remoteProgress = {};
+    if (!state.signedIn) return;
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      var book = null;
+      for (var j = 0; j < state.books.length; j++) {
+        if (state.books[j].id === row.book_id && state.books[j].remote) {
+          book = state.books[j];
+          break;
+        }
+      }
+      if (!book) continue;
+      var remotePercent = ER.clamp(Number(row.percent) || 0, 0, 100);
+      var remoteTime = parseTime(row.updated_at);
+      var mapped = {
+        chapterIndex: Number(row.chapter_index) || 0,
+        pageFraction: ER.clamp(Number(row.page_fraction) || 0, 0, 1),
+        scrollFraction: row.scroll_fraction === null || row.scroll_fraction === undefined
+          ? undefined : ER.clamp(Number(row.scroll_fraction) || 0, 0, 1),
+        percent: remotePercent,
+        finished: !!row.finished,
+        updatedAt: remoteTime
+      };
+      state.remoteProgress[book.id] = mapped;
+      var local = ER.store.getProgress(book.id);
+      if (!local || remoteTime > (local.updatedAt || 0)) {
+        ER.store.saveProgress(book.id, mapped);
+      } else if ((local.updatedAt || 0) > remoteTime + 1500) {
+        queueProgress(book, local);
+      }
+    }
+  }
+
+  function syncRemote() {
+    if (!state.supabaseEnabled || !state.signedIn || state.syncing) return;
+    state.syncing = true;
+    setStatus('同步中…');
+    ER.supabase.listBooks(function (bookErr, books) {
+      if (bookErr) {
+        state.syncing = false;
+        if (!ER.supabase.signedIn()) {
+          state.signedIn = false;
+          updateAuthUI();
+        }
+        setStatus('同步失败');
+        return;
+      }
+      mergeRemoteBooks(books || []);
+      ER.supabase.listProgress(function (progressErr, progress) {
+        state.syncing = false;
+        if (!progressErr) mergeRemoteProgress(progress || []);
+        if (progressErr && !ER.supabase.signedIn()) {
+          state.signedIn = false;
+          updateAuthUI();
+        }
+        renderLibrary();
+        setStatus(progressErr ? '同步失败' : '');
+        flushProgress();
+      });
+    });
+  }
+
+  function progressPayload(meta, progress) {
+    var user = ER.supabase.user();
+    if (!meta || !meta.remote || !user || !user.id) return null;
+    return {
+      user_id: user.id,
+      book_id: meta.id,
+      chapter_index: Number(progress.chapterIndex) || 0,
+      page_fraction: Number(progress.pageFraction) || 0,
+      scroll_fraction: progress.scrollFraction === undefined ? null : progress.scrollFraction,
+      percent: ER.clamp(Number(progress.percent) || 0, 0, 100),
+      finished: !!progress.finished,
+      updated_at: new Date(progress.updatedAt || new Date().getTime()).toISOString()
+    };
+  }
+
+  function queueProgress(meta, progress) {
+    if (!state.signedIn || !meta || !meta.remote) return;
+    var payload = progressPayload(meta, progress);
+    if (!payload) return;
+    state.progressQueue[meta.id] = payload;
+    if (state.progressTimer) return;
+    state.progressTimer = global.setTimeout(function () {
+      state.progressTimer = null;
+      flushProgress();
+    }, 600);
+  }
+
+  function flushProgress() {
+    if (!state.signedIn || state.flushingProgress) return;
+    var ids = [];
+    var id;
+    for (id in state.progressQueue) {
+      if (Object.prototype.hasOwnProperty.call(state.progressQueue, id)) ids.push(id);
+    }
+    if (!ids.length) return;
+    state.flushingProgress = true;
+    var pending = ids.length;
+    var failed = false;
+    function done() {
+      pending--;
+      if (pending > 0) return;
+      state.flushingProgress = false;
+      if (failed) {
+        setStatus('同步失败');
+        syncAuthState();
+      } else if (!state.syncing) setStatus('');
+      var more = false;
+      for (var key in state.progressQueue) {
+        if (Object.prototype.hasOwnProperty.call(state.progressQueue, key)) { more = true; break; }
+      }
+      if (more) {
+        state.progressTimer = global.setTimeout(function () {
+          state.progressTimer = null;
+          flushProgress();
+        }, 1500);
+      }
+    }
+    for (var i = 0; i < ids.length; i++) {
+      id = ids[i];
+      (function (bookId, payload) {
+        ER.supabase.saveProgress(payload, function (err) {
+          if (err) failed = true;
+          else delete state.progressQueue[bookId];
+          done();
+        });
+      })(id, state.progressQueue[id]);
+    }
+  }
+
+  function uploadToRemote(meta, content, bytes, filename, done) {
+    var user = ER.supabase.user();
+    if (!user || !user.id) {
+      done(new Error('请先登录'));
+      return;
+    }
+    var ext = ER.extensionOf(filename) || String(meta.format || 'txt').toLowerCase();
+    ext = ext.replace(/[^a-z0-9]/gi, '') || 'txt';
+    var hash = String(meta.fingerprint || ER.hashBytes(bytes)).replace(/[^a-z0-9]/gi, '');
+    var storagePath = user.id + '/' + hash + '.' + ext;
+    var mime = /^epub$/i.test(ext) ? 'application/epub+zip'
+      : (/^txt$/i.test(ext) ? 'text/plain'
+        : (/^mobi$|^prc$|^azw$/i.test(ext) ? 'application/x-mobipocket-ebook'
+          : (/^html?$/i.test(ext) ? 'text/html'
+            : (/^md$|^markdown$/i.test(ext) ? 'text/markdown' : 'application/octet-stream'))));
+    setStatus('正在上传…');
+    ER.supabase.uploadBook(storagePath, bytes, mime, function (uploadErr) {
+      if (uploadErr) {
+        setStatus('上传失败');
+        syncAuthState();
+        done(uploadErr);
+        return;
+      }
+      ER.supabase.insertBook({
+        user_id: user.id,
+        hash: meta.fingerprint,
+        title: meta.title,
+        author: meta.author,
+        format: meta.format,
+        filename: filename,
+        size: meta.size || bytes.length,
+        chapter_count: meta.chapterCount,
+        total_chars: meta.totalChars,
+        storage_path: storagePath
+      }, function (insertErr, row) {
+        if (insertErr || !row) {
+          if (!insertErr || insertErr.status !== 409) {
+            ER.supabase.deleteFile(storagePath, function () { /* ignore */ });
+          }
+          setStatus('上传失败');
+          syncAuthState();
+          done(insertErr || new Error('无法保存图书信息'));
+          return;
+        }
+        meta.id = row.id;
+        meta.remote = true;
+        meta.storagePath = storagePath;
+        meta.filename = filename;
+        meta.hash = row.hash;
+        meta.fingerprint = row.hash;
+        meta.importedAt = parseTime(row.created_at) || new Date().getTime();
+        ER.store.saveBook(meta, content, function () {
+          var exists = false;
+          for (var i = 0; i < state.books.length; i++) {
+            if (state.books[i].id === meta.id) { state.books[i] = meta; exists = true; break; }
+          }
+          if (!exists) state.books.push(meta);
+          setStatus('');
+          done(null, meta);
+        });
+      });
+    });
+  }
+
+  function loadBookContent(meta, cb) {
+    ER.store.loadContent(meta.id, function (err, content) {
+      if (!err && content && content.chapters && content.chapters.length) {
+        cb(null, content);
+        return;
+      }
+      if (!meta.remote) {
+        cb(err || new Error('内容不存在'));
+        return;
+      }
+      if (!state.signedIn) {
+        cb(new Error('请先登录'));
+        return;
+      }
+      setStatus('正在下载…');
+      ER.supabase.downloadBook(meta.storagePath, function (downloadErr, bytes) {
+        if (downloadErr) {
+          setStatus('下载失败');
+          syncAuthState();
+          cb(downloadErr);
+          return;
+        }
+        var filename = meta.filename || (
+          meta.title + '.' + String(meta.format || 'txt').toLowerCase().replace(/[^a-z0-9]/g, '')
+        );
+        var parsed;
+        try {
+          parsed = parseFile(filename, bytes);
+        } catch (parseErr) {
+          setStatus('下载失败');
+          cb(parseErr);
+          return;
+        }
+        var value = { chapters: parsed.chapters, toc: parsed.toc || [] };
+        meta.chapterCount = parsed.chapters.length;
+        meta.totalChars = parsed.totalChars || 0;
+        ER.store.saveBook(meta, value, function () {
+          setStatus('');
+          cb(null, value);
+        });
+      });
+    });
+  }
+
+  function deleteRemoteBook(meta, cb) {
+    if (!meta || !meta.remote) { cb(null); return; }
+    if (!state.signedIn) { cb(new Error('请先登录')); return; }
+    ER.supabase.deleteBookRow(meta.id, function (err) {
+      if (err && err.status !== 404) { syncAuthState(); cb(err); return; }
+      if (meta.storagePath) {
+        ER.supabase.deleteFile(meta.storagePath, function () { cb(null); });
+      } else {
+        cb(null);
+      }
+    });
   }
 
   /* ----------------------------------------------------------------- import */
@@ -1041,10 +1471,24 @@
       importedAt: new Date().getTime(),
       fingerprint: fingerprint,
       size: size,
+      filename: name,
       sourceName: source && source.name ? source.name : undefined,
       sourceUrl: source && source.url ? source.url : undefined
     };
     var content = { chapters: book.chapters, toc: book.toc || [] };
+
+    if (state.supabaseEnabled && state.signedIn) {
+      uploadToRemote(meta, content, bytes, name, function (uploadErr, remote) {
+        if (uploadErr) {
+          done({ status: 'error', error: uploadErr });
+          return;
+        }
+        done({ status: 'added', meta: remote, saveError: null });
+        renderServerLibrary();
+      });
+      return;
+    }
+
     ER.store.saveBook(meta, content, function (saveErr) {
       state.books.push(meta);
       if (saveErr) state.storageWarned = true;
@@ -1145,6 +1589,21 @@
       handleFiles(els.fileInput.files);
     }, false);
 
+    if (els.authBtn) {
+      els.authBtn.addEventListener('click', function () {
+        if (state.authOpen) closeAuth();
+        else openAuth();
+      }, false);
+      els.authClose.addEventListener('click', closeAuth, false);
+      els.authBackdrop.addEventListener('click', closeAuth, false);
+      els.authLogout.addEventListener('click', doLogout, false);
+      els.authForm.addEventListener('submit', function (event) {
+        if (event.preventDefault) event.preventDefault();
+        doLogin();
+        return false;
+      }, false);
+    }
+
     var filterButtons = els.formatFilters.getElementsByTagName('button');
     for (var i = 0; i < filterButtons.length; i++) {
       filterButtons[i].addEventListener('click', (function (button) {
@@ -1216,6 +1675,7 @@
     document.addEventListener('click', handleDocumentClick, false);
     global.addEventListener('resize', scheduleResize, false);
     global.addEventListener('orientationchange', scheduleResize, false);
+    global.addEventListener('online', function () { flushProgress(); }, false);
     global.addEventListener('beforeunload', function () { saveProgress(); }, false);
     document.addEventListener('visibilitychange', function () {
       if (doc.hidden) saveProgress();
@@ -1284,6 +1744,12 @@
   }
 
   function handleKeydown(event) {
+    if (state.authOpen) {
+      var authKey = event.key || '';
+      var authCode = event.keyCode || 0;
+      if (authKey === 'Escape' || authCode === 27) closeAuth();
+      return;
+    }
     if (state.view !== 'reader') return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     var key = event.key || '';
@@ -1323,6 +1789,9 @@
 
   function handleDocumentClick(event) {
     var target = event.target;
+    if (state.authOpen && !contains(els.authPanel, target) && !contains(els.authBtn, target)) {
+      closeAuth();
+    }
     if (state.tocOpen && !contains(els.tocPanel, target) && !contains(els.tocBtn, target)) {
       closeToc();
     }
@@ -1380,6 +1849,17 @@
     els.formatFilters = $('formatFilters');
     els.libraryStatus = $('libraryStatus');
     els.statusLine = $('statusLine');
+    els.authBtn = $('authBtn');
+    els.authPanel = $('authPanel');
+    els.authBackdrop = $('authBackdrop');
+    els.authClose = $('authClose');
+    els.authForm = $('authForm');
+    els.authEmail = $('authEmail');
+    els.authPassword = $('authPassword');
+    els.authLogin = $('authLogin');
+    els.authUser = $('authUser');
+    els.authSignedIn = $('authSignedIn');
+    els.authLogout = $('authLogout');
     els.bookList = $('bookList');
     els.serverLibrary = $('serverLibrary');
     els.serverList = $('serverList');
@@ -1430,7 +1910,16 @@
       if (state.mode === 'page' && !state.columnsOk) state.mode = 'scroll';
       applyReaderStyles();
 
-      loadLibrary();
+      state.supabaseEnabled = ER.supabase.enabled;
+      if (state.supabaseEnabled) {
+        state.signedIn = ER.supabase.signedIn();
+        state.userEmail = state.signedIn ? ER.supabase.email() : '';
+      }
+      updateAuthUI();
+
+      loadLibrary(function () {
+        if (state.signedIn) syncRemote();
+      });
       loadServerLibrary();
     });
   }

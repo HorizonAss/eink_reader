@@ -22,6 +22,16 @@
   var initCallbacks = [];
   var lastInfo = null;
 
+  function rememberMeta(meta) {
+    for (var i = 0; i < memMetas.length; i++) {
+      if (memMetas[i].id === meta.id) {
+        memMetas[i] = meta;
+        return;
+      }
+    }
+    memMetas.push(meta);
+  }
+
   function hasLocalStorage() {
     try {
       var key = PREFIX + 'probe';
@@ -176,12 +186,8 @@
     },
 
     saveBook: function (meta, content, cb) {
+      rememberMeta(meta);
       memContents[meta.id] = content;
-      var found = false;
-      for (var i = 0; i < memMetas.length; i++) {
-        if (memMetas[i].id === meta.id) { memMetas[i] = meta; found = true; break; }
-      }
-      if (!found) memMetas.push(meta);
 
       if (mode === 'memory') {
         cb(null, { persisted: false });
@@ -212,6 +218,41 @@
         tx.oncomplete = function () { finish(null, { persisted: true }); };
         tx.onerror = function () { finish(tx.error || new Error('无法保存图书'), { persisted: false }); };
         tx.onabort = function () { finish(tx.error || new Error('保存图书被中止'), { persisted: false }); };
+      } catch (e) {
+        cb(e, { persisted: false });
+      }
+    },
+
+    saveMeta: function (meta, cb) {
+      rememberMeta(meta);
+
+      if (mode === 'memory') {
+        cb(null, { persisted: false });
+        return;
+      }
+      if (mode === 'local') {
+        try {
+          var list = [];
+          for (var j = 0; j < memMetas.length; j++) list.push(memMetas[j]);
+          global.localStorage.setItem(PREFIX + 'index', JSON.stringify(list));
+          cb(null, { persisted: true });
+        } catch (e) {
+          cb(e, { persisted: false });
+        }
+        return;
+      }
+      try {
+        var tx = db.transaction('meta', 'readwrite');
+        var finished = false;
+        var finish = function (err, info) {
+          if (finished) return;
+          finished = true;
+          cb(err, info);
+        };
+        tx.objectStore('meta').put(meta);
+        tx.oncomplete = function () { finish(null, { persisted: true }); };
+        tx.onerror = function () { finish(tx.error || new Error('无法保存图书信息'), { persisted: false }); };
+        tx.onabort = function () { finish(tx.error || new Error('保存图书信息被中止'), { persisted: false }); };
       } catch (e) {
         cb(e, { persisted: false });
       }

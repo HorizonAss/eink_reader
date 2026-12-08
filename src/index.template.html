@@ -24,6 +24,7 @@
       <div class="library-toolbar">
         <div class="library-actions">
           <button class="btn-primary btn-import" id="importBtn" type="button">添加图书</button>
+          <button class="btn auth-btn is-hidden" id="authBtn" type="button">登录</button>
         </div>
         <nav class="filters" id="formatFilters" aria-label="按格式筛选">
           <button class="chip" type="button" data-filter="all" aria-pressed="true">全部</button>
@@ -48,6 +49,23 @@
       </section>
     </div>
   </section>
+
+  <!-- 账号（Supabase 登录） -->
+  <section class="auth-panel is-hidden" id="authPanel" role="dialog" aria-modal="true" aria-label="账号">
+    <div class="auth-toolbar">
+      <button id="authClose" class="btn" type="button">关闭</button>
+    </div>
+    <form class="auth-form" id="authForm">
+      <input id="authEmail" type="email" placeholder="邮箱" autocomplete="username" required>
+      <input id="authPassword" type="password" placeholder="密码" autocomplete="current-password" required>
+      <button id="authLogin" class="btn-primary" type="submit">登录</button>
+    </form>
+    <div class="auth-signed-in is-hidden" id="authSignedIn">
+      <p id="authUser"></p>
+      <button id="authLogout" class="btn" type="button">退出</button>
+    </div>
+  </section>
+  <div class="auth-backdrop is-hidden" id="authBackdrop"></div>
 
   <!-- ============================================================ 阅读 -->
   <section id="readerView" class="view is-hidden" aria-label="阅读">

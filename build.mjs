@@ -20,6 +20,8 @@ const scripts = [
   '40-epub.js',
   '50-mobi.js',
   '60-storage.js',
+  '65-supabase-config.js',
+  '68-supabase.js',
   '70-app.js',
 ];
 

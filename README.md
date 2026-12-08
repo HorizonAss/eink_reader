@@ -1,12 +1,13 @@
 # 墨读 · Ink Reader
 
 一个适配 **Kindle 电子墨水屏、iPad、iPhone** 的本地电子书阅读网页。  
-单文件、无 CDN、无网络上传；打开就能读，所有解析都在本机完成。
+单文件、无 CDN；解析全部在本机完成。配置 Supabase 后，可以把图书文件和阅读进度集中保存并在多台设备间同步。
 
 - 支持 **EPUB（2/3）、TXT、MOBI / PRC**，以及 **Markdown、单个 HTML** 文件。
 - 黑白二值视觉，无动画、无自动轮播、无自动刷新。
 - 按屏幕高度分页，也可以切换为滚动模式。
 - 目录、字号、行距、页边距、阅读进度全部本地保存。
+- **可选 Supabase**：Postgres 保存图书元数据与进度，Storage 保存原始文件；同一账号可在 Kindle / iPad / iPhone 间续读。
 - 带一个零依赖的局域网服务器；Kindle 可以从电脑的 `books/` 文件夹直接导入。
 - **界面只保留功能区域和按键**：没有品牌标题、栏目介绍、统计、说明文案和页脚，只保留书库、正文、目录、设置和操作按钮。
 
@@ -29,7 +30,7 @@
 - GitHub 仓库：<https://github.com/HorizonAss/eink_reader>
 - GitHub Pages：<https://horizonass.github.io/eink_reader/>
 
-Pages 版是纯静态页面，没有 `/api/books`，所以不会显示“电脑书库”；请在 iPad / iPhone / 电脑上用“添加图书”选择文件。Kindle 上仍建议运行 `serve.mjs` 后从 `books/` 导入。
+Pages 版是纯静态页面，没有 `/api/books`，所以不会显示“电脑书库”。配置 Supabase 后，登录即可在 Pages 版跨设备同步书库和进度；未配置时，请在 iPad / iPhone / 电脑上用“添加图书”选择文件。Kindle 上仍建议运行 `serve.mjs` 后从 `books/` 导入。
 
 ---
 
@@ -64,6 +65,16 @@ Pages 版是纯静态页面，没有 `/api/books`，所以不会显示“电脑�
 把 `index.html` 拷到 iPad / iPhone 的“文件”App，或者电脑上双击打开，也可以直接阅读和导入。
 不过部分浏览器会限制 `file://` 页面使用本地数据库；这种情况下阅读进度或图书可能无法持久保存。
 想要稳定保存，建议用方式一的局域网服务器，或把文件放到任意静态 Web 服务器上。
+
+### 方式三：Supabase 云端同步
+
+1. 在 Supabase 新建项目，在 SQL Editor 运行 [supabase/schema.sql](supabase/schema.sql)。
+2. 在 `Authentication → Users` 创建一个邮箱 + 密码账号。
+3. 把 Project URL 和 anon public key 填进 `src/65-supabase-config.js`。
+4. 运行 `node build.mjs`，提交并让 Pages 重新构建。
+5. 页面左上角“登录”后，新导入的书会同时上传到 Storage，阅读进度会自动同步。
+
+更简短的维护步骤见 [MAINTENANCE.md](MAINTENANCE.md)。
 
 ---
 
@@ -139,13 +150,14 @@ Pages 版是纯静态页面，没有 `/api/books`，所以不会显示“电脑�
 
 ## 本地存储与隐私
 
-- 图书内容和阅读进度默认保存在浏览器的 **IndexedDB**。
+- 未配置 Supabase 时，图书内容和阅读进度保存在浏览器的 **IndexedDB**。
+- 配置并登录 Supabase 后，原始图书文件保存在私有 Storage 桶 `books/`，元数据与进度保存在 Postgres；IndexedDB 仍作为本地缓存和离线副本。
 - 不支持 IndexedDB 时退回到 **localStorage**；再不支持则只在当前会话有效，不额外显示说明。
 - 页面不请求任何 CDN、字体、统计脚本或远程图片；EPUB/MOBI 的图片会转成 data URL 后内置。
 - “电脑书库”只向**运行本页的同一台服务器**请求 `/api/books`，不会上传任何文件。
 - 局域网服务器没有登录验证，请只在可信的家庭 / 个人局域网使用，不要直接暴露到公网。
-- 每个设备各自保存自己的书库和进度，**没有云端同步**。换设备需要重新导入。
-- 清除浏览器站点数据会删除书库；重要图书请保留原始文件。
+- Supabase 的 anon key 可以公开；**service_role key 绝不能放进前端**。访问控制由 RLS 完成，每个账号只能看到自己的书和进度。
+- 清除浏览器站点数据会删除本地缓存；云端数据仍在 Supabase。重要图书请保留原始文件。
 
 ---
 
@@ -170,7 +182,11 @@ eink/
 │   ├── 40-epub.js        # EPUB 导入
 │   ├── 50-mobi.js        # MOBI / PalmDOC / HUFF-CDIC 导入
 │   ├── 60-storage.js     # IndexedDB / localStorage / 内存回退
-│   └── 70-app.js         # 书库、阅读器、分页、目录、设置
+│   ├── 65-supabase-config.js  # Supabase URL / anon key
+│   ├── 68-supabase.js    # Auth / REST / Storage（XHR，ES5）
+│   └── 70-app.js         # 书库、阅读器、分页、目录、设置、同步
+├── supabase/schema.sql   # 数据库 + RLS + Storage 桶初始化
+├── MAINTENANCE.md        # GitHub / Supabase 手动维护速查
 ├── test/                 # 浏览器自动化与解析器测试
 ```
 
