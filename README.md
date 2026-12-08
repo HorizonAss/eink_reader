@@ -24,6 +24,15 @@
 
 ---
 
+## 在线版
+
+- GitHub 仓库：<https://github.com/HorizonAss/eink_reader>
+- GitHub Pages：<https://horizonass.github.io/eink_reader/>
+
+Pages 版是纯静态页面，没有 `/api/books`，所以不会显示“电脑书库”；请在 iPad / iPhone / 电脑上用“添加图书”选择文件。Kindle 上仍建议运行 `serve.mjs` 后从 `books/` 导入。
+
+---
+
 ## 快速开始
 
 ### 方式一：电脑上启动局域网服务器（推荐，Kindle 用这个）
