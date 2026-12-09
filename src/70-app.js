@@ -398,6 +398,18 @@
           : progress.pageFraction;
         fraction = ER.clamp(Number(savedFraction) || 0, 0, 1);
       }
+      if (book.reparsePercent !== undefined && progress && state.totalChars > 0) {
+        var targetChar = state.totalChars * ER.clamp(Number(book.reparsePercent) || 0, 0, 100) / 100;
+        var mappedIndex = 0;
+        while (mappedIndex < state.chapters.length - 1 &&
+               (state.charsBefore[mappedIndex + 1] || 0) <= targetChar) {
+          mappedIndex++;
+        }
+        chapterIndex = mappedIndex;
+        var localChars = targetChar - (state.charsBefore[mappedIndex] || 0);
+        fraction = ER.clamp(localChars / Math.max(1, state.chapters[mappedIndex].chars || 1), 0, 1);
+        delete book.reparsePercent;
+      }
 
       loadChapter(chapterIndex, fraction, false);
       setHidden(els.readerLoading, true);
@@ -1205,6 +1217,7 @@
   }
 
   function loadBookContent(meta, cb) {
+    var oldProgress = ER.store.getProgress(meta.id);
     ER.store.loadContent(meta.id, function (err, content) {
       var hasContent = !err && content && content.chapters && content.chapters.length;
       var stale = hasContent && meta.remote && state.signedIn &&
@@ -1247,6 +1260,9 @@
         var value = { chapters: parsed.chapters, toc: parsed.toc || [], v: ER.CONTENT_VERSION || 1 };
         meta.chapterCount = parsed.chapters.length;
         meta.totalChars = parsed.totalChars || 0;
+        if (stale && oldProgress && oldProgress.percent !== undefined) {
+          meta.reparsePercent = oldProgress.percent;
+        }
         ER.store.saveBook(meta, value, function () {
           setStatus('');
           cb(null, value);
