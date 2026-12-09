@@ -51,6 +51,12 @@
     jobs.push(load('fixtures/sample.epub', true).then(function (buf) {
       return summary(ER.parseEpub(buf, 'sample.epub'), 'epub');
     }));
+    jobs.push(load('fixtures/anchors.epub', true).then(function (buf) {
+      return summary(ER.parseEpub(buf, 'anchors.epub'), 'epub-anchors');
+    }));
+    jobs.push(load('fixtures/anchors-ids.epub', true).then(function (buf) {
+      return summary(ER.parseEpub(buf, 'anchors-ids.epub'), 'epub-anchors-ids');
+    }));
     jobs.push(load('fixtures/sample-utf8.txt', true).then(function (buf) {
       return summary(ER.parsePlainText(new Uint8Array(buf), 'sample-utf8.txt'), 'txt-utf8');
     }));

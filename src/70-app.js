@@ -1206,7 +1206,10 @@
 
   function loadBookContent(meta, cb) {
     ER.store.loadContent(meta.id, function (err, content) {
-      if (!err && content && content.chapters && content.chapters.length) {
+      var hasContent = !err && content && content.chapters && content.chapters.length;
+      var stale = hasContent && meta.remote && state.signedIn &&
+        (content.v || 0) < (ER.CONTENT_VERSION || 1);
+      if (hasContent && !stale) {
         cb(null, content);
         return;
       }
@@ -1223,7 +1226,11 @@
         if (downloadErr) {
           setStatus('下载失败');
           syncAuthState();
-          cb(downloadErr);
+          if (hasContent) {
+            cb(null, content);
+          } else {
+            cb(downloadErr);
+          }
           return;
         }
         var filename = meta.filename || (
@@ -1237,7 +1244,7 @@
           cb(parseErr);
           return;
         }
-        var value = { chapters: parsed.chapters, toc: parsed.toc || [] };
+        var value = { chapters: parsed.chapters, toc: parsed.toc || [], v: ER.CONTENT_VERSION || 1 };
         meta.chapterCount = parsed.chapters.length;
         meta.totalChars = parsed.totalChars || 0;
         ER.store.saveBook(meta, value, function () {
@@ -1475,7 +1482,7 @@
       sourceName: source && source.name ? source.name : undefined,
       sourceUrl: source && source.url ? source.url : undefined
     };
-    var content = { chapters: book.chapters, toc: book.toc || [] };
+    var content = { chapters: book.chapters, toc: book.toc || [], v: ER.CONTENT_VERSION || 1 };
 
     if (state.supabaseEnabled && state.signedIn) {
       uploadToRemote(meta, content, bytes, name, function (uploadErr, remote) {

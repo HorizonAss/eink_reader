@@ -7,6 +7,7 @@
   'use strict';
 
   var ER = global.ER = global.ER || {};
+  ER.CONTENT_VERSION = 2;
 
   function text(el) {
     return ER.collapseSpace(ER.textOf(el));
@@ -239,9 +240,18 @@
     for (var i = 0; i < entries.length; i++) {
       var e = entries[i];
       if (!e.src) continue;
+      var raw = String(e.src);
+      var hash = raw.indexOf('#');
+      var anchor = hash >= 0 ? raw.substring(hash + 1) : '';
+      try { anchor = decodeURIComponent(anchor); } catch (err) { /* keep raw */ }
       var path = ER.resolvePath(basePath, e.src);
       if (ER.isExternalHref(path)) continue;
-      out.push({ path: path, label: e.label || '', level: e.level || 1 });
+      out.push({
+        path: path,
+        anchor: anchor,
+        label: e.label || '',
+        level: e.level || 1
+      });
     }
     return out;
   }
@@ -281,6 +291,115 @@
     if (/title[\s_-]*page/i.test(text)) return '扉页';
     if (/(^|[\s_-])(toc|contents|nav)([\s_.-]|$)/i.test(text)) return '目录';
     return '';
+  }
+
+  function looksLikeId(text) {
+    text = String(text || '').replace(/\s+/g, ' ').trim();
+    text = text.replace(/\s*[(（]\d+[)）]\s*$/, '').trim();
+    if (!text || /\s/.test(text)) return false;
+    if (text.length < 6 || text.length > 64) return false;
+    if (!/^[A-Za-z0-9_.:-]+$/.test(text)) return false;
+    return /[0-9]/.test(text) && /[a-z]/.test(text) && /^[a-z0-9_.:-]+$/.test(text);
+  }
+
+  function cleanTocLabel(label) {
+    var text = ER.cleanTitle(label, '');
+    return looksLikeId(text) ? '' : text;
+  }
+
+  function nodeContains(parent, child) {
+    while (child) {
+      if (child === parent) return true;
+      child = child.parentNode;
+    }
+    return false;
+  }
+
+  function findAnchor(doc, body, anchor) {
+    var id = String(anchor || '');
+    if (!id) return null;
+    try { id = decodeURIComponent(id); } catch (e) { /* keep raw */ }
+    var found = null;
+    try { found = doc.getElementById(id); } catch (e) { found = null; }
+    if (found && nodeContains(body, found)) return found;
+    var all = body.getElementsByTagName('*');
+    for (var i = 0; i < all.length; i++) {
+      if (ER.attr(all[i], 'id') === id || ER.attr(all[i], 'name') === id) return all[i];
+    }
+    return null;
+  }
+
+  function extractBefore(doc, body, target) {
+    if (!doc.createRange) return null;
+    try {
+      var range = doc.createRange();
+      range.setStart(body, 0);
+      range.setEndBefore(target);
+      if (range.collapsed) return null;
+      return range.extractContents();
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function sectionTitle(html, label, fallback) {
+    var heading = ER.firstHeadingText(html) || ER.guessBlockHeading(html);
+    var clean = cleanTocLabel(label);
+    if (clean) return clean;
+    if (heading && !looksLikeId(heading)) return heading;
+    return fallback || '正文';
+  }
+
+  function splitDomAtAnchors(doc, body, entries, resolveImage, fallback) {
+    var points = [];
+    var seen = {};
+    for (var i = 0; i < entries.length; i++) {
+      var entry = entries[i];
+      if (!entry.anchor || seen[entry.anchor]) continue;
+      var target = findAnchor(doc, body, entry.anchor);
+      if (!target) continue;
+      seen[entry.anchor] = true;
+      points.push({ entry: entry, target: target });
+    }
+    if (!points.length) return null;
+
+    points.sort(function (a, b) {
+      try {
+        if (a.target === b.target) return 0;
+        return (a.target.compareDocumentPosition(b.target) & 4) ? -1 : 1;
+      } catch (e) {
+        return 0;
+      }
+    });
+
+    var sections = [];
+    var currentTitle = '';
+    var currentAnchor = '';
+    for (var p = 0; p < points.length; p++) {
+      var point = points[p];
+      var frag = extractBefore(doc, body, point.target);
+      if (frag) {
+        var beforeHtml = ER.sanitizeToHtml(frag, { resolveImage: resolveImage });
+        if (ER.htmlCharCount(beforeHtml) || /<img\b/i.test(beforeHtml)) {
+          sections.push({
+            html: beforeHtml,
+            title: currentTitle,
+            anchor: currentAnchor
+          });
+        }
+      }
+      currentTitle = point.entry.label || '';
+      currentAnchor = point.entry.anchor || '';
+    }
+    var rest = ER.sanitizeToHtml(body, { resolveImage: resolveImage });
+    if (ER.htmlCharCount(rest) || /<img\b/i.test(rest)) {
+      sections.push({ html: rest, title: currentTitle, anchor: currentAnchor });
+    }
+    if (!sections.length) return null;
+    for (var s = 0; s < sections.length; s++) {
+      sections[s].title = sectionTitle(sections[s].html, sections[s].title, fallback);
+    }
+    return sections;
   }
 
   ER.parseEpub = function (input, filename) {
@@ -333,7 +452,39 @@
     var resolveImage = null;
     var chapters = [];
     var pathToIndex = {};
+    var anchorToIndex = {};
     var seenPaths = {};
+
+    /* ---- navigation (parsed before chapters so anchors can split them) ---- */
+    var tocEntries = [];
+    var ncxItem = null;
+    var spineEls = opfDoc ? ER.findAllByLocal(opfDoc, 'spine') : [];
+    var spineTocId = spineEls.length ? ER.attr(spineEls[0], 'toc') : null;
+    if (spineTocId && byId[spineTocId]) ncxItem = byId[spineTocId];
+    if (!ncxItem) {
+      for (i = 0; i < manifest.length; i++) {
+        if (/dtbncx/i.test(manifest[i].mediaType)) { ncxItem = manifest[i]; break; }
+      }
+    }
+    if (ncxItem) {
+      var ncxPath = ER.resolvePath(opfPath, ncxItem.href);
+      tocEntries = parseNcx(zip.text(ncxPath), ncxPath);
+    }
+    if (!tocEntries.length) {
+      for (i = 0; i < manifest.length; i++) {
+        if (/\bnav\b/i.test(' ' + manifest[i].properties + ' ')) {
+          var navPath = ER.resolvePath(opfPath, manifest[i].href);
+          tocEntries = parseEpub3Nav(zip.text(navPath), navPath);
+          break;
+        }
+      }
+    }
+    var entriesByPath = {};
+    for (i = 0; i < tocEntries.length; i++) {
+      var tocPath = tocEntries[i].path;
+      if (!entriesByPath[tocPath]) entriesByPath[tocPath] = [];
+      entriesByPath[tocPath].push(tocEntries[i]);
+    }
 
     for (i = 0; i < chapterItems.length; i++) {
       var item = chapterItems[i];
@@ -359,33 +510,59 @@
       var fallback = ER.firstHeadingText(sanitized) ||
         ER.guessBlockHeading(sanitized) ||
         fallbackName(item, itemPath) ||
-        ER.cleanTitle(item.id, '第 ' + (chapters.length + 1) + ' 节');
+        '第 ' + (chapters.length + 1) + ' 节';
       var startIndex = chapters.length;
+      var sections = null;
+      var itemEntries = entriesByPath[itemPath];
+      if (itemEntries && itemEntries.length) {
+        try {
+          sections = splitDomAtAnchors(doc, body, itemEntries, resolveImage, fallback);
+        } catch (sectionError) {
+          sections = null;
+        }
+      }
+      if (!sections) {
+        sections = [{ html: sanitized, title: fallback, anchor: '' }];
+      }
 
-      if (chars > 120000) {
-        var parts = ER.splitHtmlByHeadings(sanitized, 8000);
-        if (parts.length < 2) parts = ER.splitHtmlBySize(sanitized, 30000);
-        for (var p = 0; p < parts.length; p++) {
-          var pchars = ER.htmlCharCount(parts[p].html);
-          if (!pchars && !/<img\b/i.test(parts[p].html)) continue;
-          var partTitle = parts[p].title;
-          if (!partTitle || partTitle === '续') {
-            partTitle = fallback + (p > 0 ? '（' + (p + 1) + '）' : '');
+      for (var s = 0; s < sections.length; s++) {
+        var section = sections[s];
+        var sectionHtml = section.html;
+        var sectionChars = ER.htmlCharCount(sectionHtml);
+        if (!sectionChars && !/<img\b/i.test(sectionHtml)) continue;
+        var sectionTitleText = section.title || fallback;
+        var sectionStart = chapters.length;
+        if (sectionChars > 120000) {
+          var parts = ER.splitHtmlByHeadings(sectionHtml, 8000);
+          if (parts.length < 2) parts = ER.splitHtmlBySize(sectionHtml, 30000);
+          for (var p = 0; p < parts.length; p++) {
+            var pchars = ER.htmlCharCount(parts[p].html);
+            if (!pchars && !/<img\b/i.test(parts[p].html)) continue;
+            var partTitle = parts[p].title;
+            if (!partTitle || partTitle === '续') {
+              partTitle = sectionTitleText + (p > 0 ? '（' + (p + 1) + '）' : '');
+            }
+            chapters.push({
+              title: ER.cleanTitle(partTitle || sectionTitleText, sectionTitleText),
+              html: parts[p].html,
+              chars: Math.max(1, pchars),
+              sourcePath: itemPath,
+              sourceAnchor: p === 0 ? (section.anchor || '') : ''
+            });
           }
+        } else {
           chapters.push({
-            title: ER.cleanTitle(partTitle || fallback, fallback),
-            html: parts[p].html,
-            chars: Math.max(1, pchars),
-            sourcePath: itemPath
+            title: ER.cleanTitle(sectionTitleText, fallback),
+            html: sectionHtml,
+            chars: Math.max(1, sectionChars),
+            sourcePath: itemPath,
+            sourceAnchor: section.anchor || ''
           });
         }
-      } else {
-        chapters.push({
-          title: ER.cleanTitle(fallback, '第 ' + (chapters.length + 1) + ' 节'),
-          html: sanitized,
-          chars: Math.max(1, chars),
-          sourcePath: itemPath
-        });
+        if (section.anchor && chapters.length > sectionStart &&
+            anchorToIndex[itemPath + '#' + section.anchor] === undefined) {
+          anchorToIndex[itemPath + '#' + section.anchor] = sectionStart;
+        }
       }
       if (chapters.length > startIndex && pathToIndex[itemPath] === undefined) {
         pathToIndex[itemPath] = startIndex;
@@ -397,53 +574,28 @@
     }
 
     /* ---- navigation ---- */
-    var tocEntries = [];
-    var ncxItem = null;
-    var spineEls = opfDoc ? ER.findAllByLocal(opfDoc, 'spine') : [];
-    var spineTocId = spineEls.length ? ER.attr(spineEls[0], 'toc') : null;
-    if (spineTocId && byId[spineTocId]) ncxItem = byId[spineTocId];
-    if (!ncxItem) {
-      for (i = 0; i < manifest.length; i++) {
-        if (/dtbncx/i.test(manifest[i].mediaType)) { ncxItem = manifest[i]; break; }
-      }
-    }
-    if (ncxItem) {
-      var ncxPath = ER.resolvePath(opfPath, ncxItem.href);
-      tocEntries = parseNcx(zip.text(ncxPath), ncxPath);
-    }
-    if (!tocEntries.length) {
-      for (i = 0; i < manifest.length; i++) {
-        if (/\bnav\b/i.test(' ' + manifest[i].properties + ' ')) {
-          var navPath = ER.resolvePath(opfPath, manifest[i].href);
-          tocEntries = parseEpub3Nav(zip.text(navPath), navPath);
-          break;
-        }
-      }
-    }
-
     var labelMap = {};
     for (i = 0; i < tocEntries.length; i++) {
       var entry = tocEntries[i];
-      if (pathToIndex[entry.path] === undefined) continue;
-      var key = String(pathToIndex[entry.path]);
+      var mappedIndex;
+      if (entry.anchor) {
+        mappedIndex = anchorToIndex[entry.path + '#' + entry.anchor];
+      }
+      if (mappedIndex === undefined) mappedIndex = pathToIndex[entry.path];
+      if (mappedIndex === undefined) continue;
+      var key = String(mappedIndex);
       if (!labelMap[key]) {
-        var label = ER.cleanTitle(entry.label, '');
-        if (/^[a-z0-9_.-]{10,}$/i.test(label) && !/\s/.test(label)) label = '';
         labelMap[key] = {
-          title: label,
+          title: cleanTocLabel(entry.label),
           level: Math.max(0, Math.min(3, (entry.level || 1) - 1))
         };
       }
     }
 
     var toc = [];
-    var added = {};
     for (i = 0; i < chapters.length; i++) {
       var ch = chapters[i];
       var mapped = labelMap[String(i)];
-      if (!mapped && i > 0 && chapters[i - 1].sourcePath === ch.sourcePath) {
-        mapped = { title: ch.title, level: 0 };
-      }
       toc.push({
         chapterIndex: i,
         title: mapped && mapped.title ? mapped.title : ch.title,
